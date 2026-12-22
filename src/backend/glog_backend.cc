@@ -1,10 +1,12 @@
-#include "mgkl/logkit/adapter/glog.h"
+#include "mgkl/logkit/backend/glog_backend.h"
+
+#include <glog/logging.h>
 
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
-
-#include <glog/logging.h>
+#include <utility>
 
 #include "internal/backend.h"
 
@@ -27,14 +29,14 @@ int ToGlogSeverity(Level level) {
   return google::GLOG_INFO;
 }
 
-class GlogBackend final : public LogBackend {
+class GlogBackend final : public LoggerBackend {
  public:
   void Write(const LogRecord& record) override {
     if (record.level == Level::kOff) return;
     google::LogMessage(record.location.file,
                        static_cast<int>(record.location.line),
                        ToGlogSeverity(record.level))
-        .stream()
+            .stream()
         << record.message;
   }
 
@@ -51,9 +53,9 @@ std::mutex& GlogMutex() {
   return mutex;
 }
 
-Logger CreateGlogLogger(const GlogConfig& config) {
+std::optional<Logger> CreateGlogLogger(const GlogConfig& config) {
   if (!config.console && !config.file.has_value()) {
-    return detail::LoggerAccess::Make(config.level, nullptr);
+    return std::nullopt;
   }
 
   InitGlogOnce();
@@ -80,14 +82,23 @@ Logger CreateGlogLogger(const GlogConfig& config) {
   FLAGS_colorlogtostderr = config.color;
   FLAGS_minloglevel = 0;
 
-  return detail::LoggerAccess::Make(
-      config.level, std::make_shared<GlogBackend>());
+  return detail::LoggerAccess::Make(config.level,
+                                    std::make_shared<GlogBackend>());
 }
 
 }  // namespace
 
-Logger GlogConfig::CreateLogger() const {
-  return CreateGlogLogger(*this);
+std::optional<Logger> LoggerFactory<GlogConfig>::Create(
+    const GlogConfig& config) noexcept {
+#if defined(__cpp_exceptions) || defined(__EXCEPTIONS) || defined(_CPPUNWIND)
+  try {
+    return CreateGlogLogger(config);
+  } catch (...) {
+    return std::nullopt;
+  }
+#else
+  return CreateGlogLogger(config);
+#endif
 }
 
 }  // namespace mgkl::logkit

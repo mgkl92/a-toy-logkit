@@ -7,7 +7,7 @@
 #include <string>
 #include <thread>
 
-#include "mgkl/logkit/log.h"
+#include "mgkl/logkit/logger.h"
 
 namespace mgkl::logkit {
 
@@ -25,11 +25,9 @@ struct LogRecord {
   std::string message;
 };
 
-// Backend SPI. Implementations must be thread-safe and must not retain
-// references to the record after Write() returns.
-class LogBackend {
+class LoggerBackend {
  public:
-  virtual ~LogBackend() = default;
+  virtual ~LoggerBackend() = default;
 
   virtual void Write(const LogRecord& record) = 0;
   virtual void Flush() = 0;
@@ -38,20 +36,11 @@ class LogBackend {
 namespace detail {
 
 struct LoggerAccess {
-  static Logger Make(Level level, std::shared_ptr<LogBackend> backend);
-  static Logger MakeDisabled(Level level = Level::kOff);
-  static bool HasState(const Logger& logger);
-
-  // Replace the target state in place. Returns the previous backend when it
-  // differs from the new one; the caller is responsible for flushing it.
-  static std::shared_ptr<LogBackend> Reset(Logger& target,
-                                           const Logger& source);
-  static std::shared_ptr<LogBackend> Reset(
-      Logger& target, Level level, std::shared_ptr<LogBackend> backend);
+  static Logger Make(Level level, std::shared_ptr<LoggerBackend> backend);
 };
 
 }  // namespace detail
 
 }  // namespace mgkl::logkit
 
-#endif  // MGKL_LOGKIT_INTERNAL_BACKEND_H_
+#endif

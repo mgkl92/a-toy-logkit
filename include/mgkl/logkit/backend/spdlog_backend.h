@@ -1,12 +1,13 @@
-#ifndef MGKL_LOGKIT_ADAPTER_SPDLOG_H_
-#define MGKL_LOGKIT_ADAPTER_SPDLOG_H_
+#ifndef MGKL_LOGKIT_SPDLOG_BACKEND_H_
+#define MGKL_LOGKIT_SPDLOG_BACKEND_H_
 
 #include <cstddef>
 #include <filesystem>
 #include <optional>
 #include <string>
 
-#include "mgkl/logkit/log.h"
+#include "mgkl/logkit/logger.h"
+#include "mgkl/logkit/logger_factory.h"
 
 namespace mgkl::logkit {
 
@@ -18,10 +19,13 @@ struct SpdlogConfig {
   std::string pattern;
   std::size_t max_files = 0;
   std::size_t max_file_size = 0;
+};
 
-  Logger CreateLogger() const;
+template <>
+struct LoggerFactory<SpdlogConfig> {
+  static std::optional<Logger> Create(const SpdlogConfig& config) noexcept;
 };
 
 }  // namespace mgkl::logkit
 
-#endif  // MGKL_LOGKIT_ADAPTER_SPDLOG_H_
+#endif

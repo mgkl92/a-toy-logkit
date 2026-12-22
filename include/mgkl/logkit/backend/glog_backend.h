@@ -1,11 +1,12 @@
-#ifndef MGKL_LOGKIT_ADAPTER_GLOG_H_
-#define MGKL_LOGKIT_ADAPTER_GLOG_H_
+#ifndef MGKL_LOGKIT_GLOG_BACKEND_H_
+#define MGKL_LOGKIT_GLOG_BACKEND_H_
 
 #include <filesystem>
 #include <optional>
 #include <string>
 
-#include "mgkl/logkit/log.h"
+#include "mgkl/logkit/logger.h"
+#include "mgkl/logkit/logger_factory.h"
 
 namespace mgkl::logkit {
 
@@ -15,10 +16,13 @@ struct GlogConfig {
   bool color = false;
   std::optional<std::filesystem::path> file;
   std::string log_dir;
+};
 
-  Logger CreateLogger() const;
+template <>
+struct LoggerFactory<GlogConfig> {
+  static std::optional<Logger> Create(const GlogConfig& config) noexcept;
 };
 
 }  // namespace mgkl::logkit
 
-#endif  // MGKL_LOGKIT_ADAPTER_GLOG_H_
+#endif

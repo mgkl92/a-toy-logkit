@@ -7,10 +7,31 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(Threads REQUIRED)
 
+set(MGKL_LOGKIT_BACKEND "default" CACHE STRING
+  "Backend to build: default, spdlog, or glog")
+set_property(CACHE MGKL_LOGKIT_BACKEND PROPERTY STRINGS default spdlog glog)
+string(TOLOWER "${MGKL_LOGKIT_BACKEND}" MGKL_LOGKIT_BACKEND_LOWER)
+
+set(MGKL_LOGKIT_BACKEND_SOURCE "")
+set(MGKL_LOGKIT_BACKEND_LIBRARIES "")
+if(MGKL_LOGKIT_BACKEND_LOWER STREQUAL "default")
+  set(MGKL_LOGKIT_BACKEND_SOURCE src/backend/default_backend.cc)
+elseif(MGKL_LOGKIT_BACKEND_LOWER STREQUAL "spdlog")
+  find_package(spdlog CONFIG REQUIRED)
+  set(MGKL_LOGKIT_BACKEND_SOURCE src/backend/spdlog_backend.cc)
+  set(MGKL_LOGKIT_BACKEND_LIBRARIES spdlog::spdlog)
+elseif(MGKL_LOGKIT_BACKEND_LOWER STREQUAL "glog")
+  find_package(glog CONFIG REQUIRED)
+  set(MGKL_LOGKIT_BACKEND_SOURCE src/backend/glog_backend.cc)
+  set(MGKL_LOGKIT_BACKEND_LIBRARIES glog::glog)
+else()
+  message(FATAL_ERROR
+    "MGKL_LOGKIT_BACKEND must be one of: default, spdlog, glog")
+endif()
+
 add_library(mgkl_logkit STATIC
-  src/log.cc
-  src/registry.cc
-  src/default_logger.cc
+  src/logger.cc
+  ${MGKL_LOGKIT_BACKEND_SOURCE}
 )
 add_library(mgkl::logkit ALIAS mgkl_logkit)
 target_include_directories(mgkl_logkit PUBLIC
@@ -21,6 +42,9 @@ target_include_directories(mgkl_logkit PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 target_link_libraries(mgkl_logkit PUBLIC Threads::Threads)
+if(MGKL_LOGKIT_BACKEND_LIBRARIES)
+  target_link_libraries(mgkl_logkit PRIVATE ${MGKL_LOGKIT_BACKEND_LIBRARIES})
+endif()
 target_compile_features(mgkl_logkit PUBLIC cxx_std_20)
 
 if(MSVC)
@@ -31,40 +55,10 @@ endif()
 
 option(MGKL_LOGKIT_BUILD_TESTS "Build mgkl-logkit tests" ON)
 option(MGKL_LOGKIT_BUILD_EXAMPLES "Build mgkl-logkit examples" ON)
-option(MGKL_LOGKIT_WITH_SPDLOG "Build the optional spdlog adapter" OFF)
-option(MGKL_LOGKIT_WITH_GLOG "Build the optional glog adapter" OFF)
-
-if(MGKL_LOGKIT_WITH_SPDLOG)
-  find_package(spdlog CONFIG REQUIRED)
-  add_library(mgkl_logkit_spdlog STATIC src/adapter/spdlog.cc)
-  add_library(mgkl::logkit_spdlog ALIAS mgkl_logkit_spdlog)
-  target_link_libraries(mgkl_logkit_spdlog PUBLIC mgkl_logkit)
-  target_link_libraries(mgkl_logkit_spdlog PRIVATE spdlog::spdlog)
-  target_include_directories(mgkl_logkit_spdlog PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-  )
-  target_include_directories(mgkl_logkit_spdlog PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/src
-  )
-endif()
-
-if(MGKL_LOGKIT_WITH_GLOG)
-  find_package(glog CONFIG REQUIRED)
-  add_library(mgkl_logkit_glog STATIC src/adapter/glog.cc)
-  add_library(mgkl::logkit_glog ALIAS mgkl_logkit_glog)
-  target_link_libraries(mgkl_logkit_glog PUBLIC mgkl_logkit)
-  target_link_libraries(mgkl_logkit_glog PRIVATE glog::glog)
-  target_include_directories(mgkl_logkit_glog PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-  )
-  target_include_directories(mgkl_logkit_glog PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/src
-  )
-endif()
 
 if(MGKL_LOGKIT_BUILD_TESTS)
   enable_testing()
-  add_executable(mgkl_logkit_tests tests/log_test.cc)
+  add_executable(mgkl_logkit_tests tests/logger_test.cc)
   target_link_libraries(mgkl_logkit_tests PRIVATE mgkl_logkit)
   target_include_directories(mgkl_logkit_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -76,9 +70,25 @@ if(MGKL_LOGKIT_BUILD_TESTS)
       -Wall -Wextra -Wpedantic)
   endif()
   add_test(NAME mgkl_logkit_tests COMMAND mgkl_logkit_tests)
+
+  if(MGKL_LOGKIT_BACKEND_LOWER STREQUAL "default")
+    add_executable(mgkl_logkit_default_backend_tests
+      tests/default_backend_test.cc)
+    target_link_libraries(mgkl_logkit_default_backend_tests
+      PRIVATE mgkl_logkit)
+    if(MSVC)
+      target_compile_options(mgkl_logkit_default_backend_tests PRIVATE /W4)
+    else()
+      target_compile_options(mgkl_logkit_default_backend_tests PRIVATE
+        -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME mgkl_logkit_default_backend_tests
+      COMMAND mgkl_logkit_default_backend_tests)
+  endif()
 endif()
 
-if(MGKL_LOGKIT_BUILD_EXAMPLES)
+if(MGKL_LOGKIT_BUILD_EXAMPLES AND
+    MGKL_LOGKIT_BACKEND_LOWER STREQUAL "default")
   add_executable(mgkl_logkit_example examples/basic.cc)
   target_link_libraries(mgkl_logkit_example PRIVATE mgkl_logkit)
 endif()
