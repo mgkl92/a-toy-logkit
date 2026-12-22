@@ -1,5 +1,7 @@
 #include "mgkl/logkit/log.h"
 
+#include <algorithm>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -8,8 +10,8 @@
 #include <utility>
 #include <vector>
 
+#include "internal/backend.h"
 #include "mgkl/logkit/default_logger.h"
-#include "mgkl/logkit/detail/backend.h"
 
 namespace mgkl::logkit {
 namespace {
@@ -102,9 +104,10 @@ void LoggerRegistry::FlushAll() {
     std::lock_guard<std::mutex> lock(state.mutex);
     snapshot.reserve(state.loggers.size() + 1);
     snapshot.push_back(state.default_logger);
-    for (const auto& entry : state.loggers) {
-      snapshot.push_back(entry.second);
-    }
+    std::transform(
+        state.loggers.begin(), state.loggers.end(),
+        std::back_inserter(snapshot),
+        [](const auto& entry) { return entry.second; });
   }
   for (const Logger& logger : snapshot) logger.Flush();
 }
@@ -118,9 +121,10 @@ void LoggerRegistry::Shutdown() {
     state.default_initialized = true;
     snapshot.reserve(state.loggers.size() + 1);
     snapshot.push_back(state.default_logger);
-    for (const auto& entry : state.loggers) {
-      snapshot.push_back(entry.second);
-    }
+    std::transform(
+        state.loggers.begin(), state.loggers.end(),
+        std::back_inserter(snapshot),
+        [](const auto& entry) { return entry.second; });
     state.loggers.clear();
   }
   for (Logger& logger : snapshot) logger.Shutdown();

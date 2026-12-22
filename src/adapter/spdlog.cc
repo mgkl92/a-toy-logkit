@@ -16,7 +16,7 @@
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/sinks/stdout_sinks.h>
 
-#include "mgkl/logkit/detail/backend.h"
+#include "internal/backend.h"
 
 namespace mgkl::logkit {
 namespace {

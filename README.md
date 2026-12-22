@@ -7,19 +7,22 @@ the backend without changing business code.
 
 ## Architecture
 
-- `Level`, `LevelToStr`, `SourceLocation`, `Config`: public logging types.
+- `Level`, `LevelToStr`, `Config`: public logging types.
 - `Logger`: copyable handle to a shared mutable channel. Supports
   `Log`, `SetLevel`, `GetLevel`, `Flush`, and `Shutdown`.
 - `LoggerRegistry`: process-wide named handles, the default logger, and
   in-place backend switching. Existing handles follow a switch.
 - `MGKL_LOGKIT_*_TO` macros: explicit-logger macros with lazy argument
-  evaluation and source-location capture.
+  evaluation and source-location capture via `std::source_location`.
 - `MGKL_LOGKIT_*` macros: shorthand macros using `LoggerRegistry::Default()`.
-- `detail/backend.h`: internal `LogRecord` / `LogBackend` SPI and built-in
-  backends. Ordinary users do not include this header.
 - `default_logger.h`: `CreateDefaultLogger` factory and shorthand macros.
 - `adapter/`: optional spdlog and glog factories. Their headers do not expose
   third-party types.
+
+Internal implementation headers live under `src/internal/` and are not part of
+the public include tree: `backend.h` defines the internal `LogRecord` /
+`LogBackend` SPI, and `default_backends.h` defines the built-in stream and file
+backends.
 
 The core library has no third-party dependencies and builds with
 `-fno-exceptions`.
@@ -171,8 +174,9 @@ cmake -S . -B build -G Ninja \
 ```
 include/mgkl/logkit/log.h             public types, Logger, registry, macros
 include/mgkl/logkit/default_logger.h  default factory and shorthand macros
-include/mgkl/logkit/detail/backend.h  internal SPI and default backends
 include/mgkl/logkit/adapter/          optional spdlog/glog factories
+src/internal/backend.h                internal SPI (not installed)
+src/internal/default_backends.h       built-in backends (not installed)
 src/log.cc                            Logger implementation
 src/registry.cc                       LoggerRegistry implementation
 src/default_logger.cc                 default backends and factory

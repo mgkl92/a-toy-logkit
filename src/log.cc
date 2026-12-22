@@ -7,7 +7,7 @@
 #include <thread>
 #include <utility>
 
-#include "mgkl/logkit/detail/backend.h"
+#include "internal/backend.h"
 
 namespace mgkl::logkit {
 
@@ -67,8 +67,8 @@ Logger::operator bool() const {
   return state_->backend != nullptr;
 }
 
-void Logger::Emit(Level level, SourceLocation location,
-                  std::string message) const {
+void Logger::Emit(Level level, const char* file, std::uint32_t line,
+                  const char* function, std::string message) const {
   if (!state_) return;
   std::shared_ptr<LogBackend> backend;
   {
@@ -83,7 +83,9 @@ void Logger::Emit(Level level, SourceLocation location,
   LogRecord record;
   record.level = level;
   record.timestamp = std::chrono::system_clock::now();
-  record.location = location;
+  record.location.file = file != nullptr ? file : "";
+  record.location.line = line;
+  record.location.function = function != nullptr ? function : "";
   record.thread_id = std::this_thread::get_id();
   record.message = std::move(message);
   backend->Write(record);

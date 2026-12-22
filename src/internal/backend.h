@@ -1,19 +1,21 @@
-#ifndef MGKL_LOGKIT_DETAIL_BACKEND_H_
-#define MGKL_LOGKIT_DETAIL_BACKEND_H_
+#ifndef MGKL_LOGKIT_INTERNAL_BACKEND_H_
+#define MGKL_LOGKIT_INTERNAL_BACKEND_H_
 
 #include <chrono>
 #include <cstdint>
-#include <cstdio>
-#include <filesystem>
-#include <fstream>
 #include <memory>
-#include <mutex>
 #include <string>
 #include <thread>
 
 #include "mgkl/logkit/log.h"
 
 namespace mgkl::logkit {
+
+struct SourceLocation {
+  const char* file = "";
+  std::uint32_t line = 0;
+  const char* function = "";
+};
 
 struct LogRecord {
   Level level = Level::kInfo;
@@ -50,37 +52,6 @@ struct LoggerAccess {
 
 }  // namespace detail
 
-// Writes formatted lines to a non-owned stream.
-class StreamBackend final : public LogBackend {
- public:
-  explicit StreamBackend(FILE* stream, bool color = false);
-
-  void Write(const LogRecord& record) override;
-  void Flush() override;
-
- private:
-  FILE* stream_;
-  bool color_;
-  std::mutex mutex_;
-};
-
-// Appends formatted lines to a file. Opens the file lazily and falls back to
-// stderr if it cannot be opened.
-class FileBackend final : public LogBackend {
- public:
-  explicit FileBackend(std::filesystem::path path);
-
-  void Write(const LogRecord& record) override;
-  void Flush() override;
-
- private:
-  void OpenLocked();
-
-  std::filesystem::path path_;
-  std::ofstream file_;
-  std::mutex mutex_;
-};
-
 }  // namespace mgkl::logkit
 
-#endif  // MGKL_LOGKIT_DETAIL_BACKEND_H_
+#endif  // MGKL_LOGKIT_INTERNAL_BACKEND_H_

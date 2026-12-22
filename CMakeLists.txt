@@ -17,6 +17,9 @@ target_include_directories(mgkl_logkit PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>
 )
+target_include_directories(mgkl_logkit PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
 target_link_libraries(mgkl_logkit PUBLIC Threads::Threads)
 target_compile_features(mgkl_logkit PUBLIC cxx_std_20)
 
@@ -40,6 +43,9 @@ if(MGKL_LOGKIT_WITH_SPDLOG)
   target_include_directories(mgkl_logkit_spdlog PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   )
+  target_include_directories(mgkl_logkit_spdlog PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+  )
 endif()
 
 if(MGKL_LOGKIT_WITH_GLOG)
@@ -51,12 +57,18 @@ if(MGKL_LOGKIT_WITH_GLOG)
   target_include_directories(mgkl_logkit_glog PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   )
+  target_include_directories(mgkl_logkit_glog PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+  )
 endif()
 
 if(MGKL_LOGKIT_BUILD_TESTS)
   enable_testing()
   add_executable(mgkl_logkit_tests tests/log_test.cc)
   target_link_libraries(mgkl_logkit_tests PRIVATE mgkl_logkit)
+  target_include_directories(mgkl_logkit_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+  )
   if(MSVC)
     target_compile_options(mgkl_logkit_tests PRIVATE /W4)
   else()

@@ -12,7 +12,8 @@
 #include <utility>
 #include <vector>
 
-#include "mgkl/logkit/detail/backend.h"
+#include "internal/backend.h"
+#include "internal/default_backends.h"
 
 namespace mgkl::logkit {
 namespace {

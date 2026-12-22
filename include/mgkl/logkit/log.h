@@ -6,6 +6,7 @@
 #include <format>
 #include <memory>
 #include <optional>
+#include <source_location>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -43,12 +44,6 @@ constexpr const char* LevelToStr(Level level) noexcept {
   return "UNKNOWN";
 }
 
-struct SourceLocation {
-  const char* file = "";
-  std::uint32_t line = 0;
-  const char* function = "";
-};
-
 struct Config {
   Level level = Level::kInfo;
   bool console = true;
@@ -77,16 +72,19 @@ class Logger {
   explicit operator bool() const;
 
   template <class... Args>
-  void Log(Level level, SourceLocation location,
+  void Log(Level level, std::source_location location,
            std::format_string<Args...> fmt, Args&&... args) const {
     if (!ShouldLog(level)) return;
-    Emit(level, location, std::format(fmt, std::forward<Args>(args)...));
+    Emit(level, location.file_name(),
+         static_cast<std::uint32_t>(location.line()),
+         location.function_name(),
+         std::format(fmt, std::forward<Args>(args)...));
   }
 
   template <class... Args>
   void Log(Level level, std::format_string<Args...> fmt,
            Args&&... args) const {
-    Log(level, SourceLocation{}, fmt, std::forward<Args>(args)...);
+    Log(level, std::source_location{}, fmt, std::forward<Args>(args)...);
   }
 
  private:
@@ -94,7 +92,8 @@ class Logger {
 
   struct State;
 
-  void Emit(Level level, SourceLocation location, std::string message) const;
+  void Emit(Level level, const char* file, std::uint32_t line,
+            const char* function, std::string message) const;
 
   std::shared_ptr<State> state_;
 };
@@ -119,9 +118,7 @@ class LoggerRegistry {
     const ::mgkl::logkit::Level mgkl_level = (level); \
     if (mgkl_logger_ref.ShouldLog(mgkl_level)) { \
       mgkl_logger_ref.Log( \
-          mgkl_level, \
-          ::mgkl::logkit::SourceLocation{__FILE__, __LINE__, __func__}, \
-          __VA_ARGS__); \
+          mgkl_level, ::std::source_location::current(), __VA_ARGS__); \
     } \
   } while (0)
 

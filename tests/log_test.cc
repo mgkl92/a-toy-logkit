@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -11,8 +12,9 @@
 #include <thread>
 #include <vector>
 
+#include "internal/backend.h"
+#include "internal/default_backends.h"
 #include "mgkl/logkit/default_logger.h"
-#include "mgkl/logkit/detail/backend.h"
 #include "mgkl/logkit/log.h"
 
 namespace {
@@ -25,7 +27,6 @@ using mgkl::logkit::LogBackend;
 using mgkl::logkit::Logger;
 using mgkl::logkit::LoggerRegistry;
 using mgkl::logkit::LogRecord;
-using mgkl::logkit::SourceLocation;
 using mgkl::logkit::StreamBackend;
 using mgkl::logkit::detail::LoggerAccess;
 
@@ -70,9 +71,9 @@ class RecordingBackend final : public LogBackend {
     std::lock_guard<std::mutex> lock(mutex_);
     std::vector<std::string> messages;
     messages.reserve(records_.size());
-    for (const LogRecord& record : records_) {
-      messages.push_back(record.message);
-    }
+    std::transform(records_.begin(), records_.end(),
+                   std::back_inserter(messages),
+                   [](const LogRecord& record) { return record.message; });
     return messages;
   }
 
@@ -116,8 +117,9 @@ void TestFilteringAndFields() {
   MGKL_LOGKIT_TEST_CHECK(records[0].level == Level::kWarn);
   MGKL_LOGKIT_TEST_CHECK(records[0].message == "warn 4");
   MGKL_LOGKIT_TEST_CHECK(records[0].location.line > 0);
-  MGKL_LOGKIT_TEST_CHECK(std::string_view(records[0].location.function) ==
-                         "TestFilteringAndFields");
+  MGKL_LOGKIT_TEST_CHECK(
+      std::string_view(records[0].location.function)
+          .find("TestFilteringAndFields") != std::string_view::npos);
   MGKL_LOGKIT_TEST_CHECK(records[0].thread_id == std::this_thread::get_id());
   MGKL_LOGKIT_TEST_CHECK(records[0].timestamp.time_since_epoch().count() > 0);
   MGKL_LOGKIT_TEST_CHECK(records[1].level == Level::kError);

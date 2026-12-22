@@ -6,7 +6,7 @@
 
 #include <glog/logging.h>
 
-#include "mgkl/logkit/detail/backend.h"
+#include "internal/backend.h"
 
 namespace mgkl::logkit {
 namespace {
