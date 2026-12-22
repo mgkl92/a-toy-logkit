@@ -5,7 +5,7 @@
 
 #include <spdlog/spdlog.h>
 
-#include "mgkl/logkit/log_backend.h"
+#include "mgkl/logkit/log.h"
 
 namespace mgkl::logkit {
 

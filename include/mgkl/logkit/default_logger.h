@@ -1,33 +1,56 @@
 #ifndef MGKL_LOGKIT_DEFAULT_LOGGER_H_
 #define MGKL_LOGKIT_DEFAULT_LOGGER_H_
 
-#include <cstddef>
+#include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <memory>
+#include <mutex>
 #include <optional>
 
-#include "mgkl/logkit/logger.h"
+#include "mgkl/logkit/log.h"
 
 namespace mgkl::logkit {
 
-enum class ColorMode {
-  kAuto,
-  kAlways,
-  kNever,
+// Writes formatted lines to a non-owned stream.
+class StreamBackend final : public LogBackend {
+ public:
+  explicit StreamBackend(FILE* stream, bool color = false);
+
+  void Write(const LogRecord& record) override;
+  void Flush() override;
+
+ private:
+  FILE* stream_;
+  bool color_;
+  std::mutex mutex_;
+};
+
+// Appends formatted lines to a file. Opens the file lazily and falls back to
+// stderr if it cannot be opened.
+class FileBackend final : public LogBackend {
+ public:
+  explicit FileBackend(std::filesystem::path path);
+
+  void Write(const LogRecord& record) override;
+  void Flush() override;
+
+ private:
+  void OpenLocked();
+
+  std::filesystem::path path_;
+  std::ofstream file_;
+  std::mutex mutex_;
 };
 
 struct LoggerConfig {
   Level level = Level::kInfo;
   bool console = true;
-  ColorMode color = ColorMode::kAuto;
+  bool color = false;
   std::optional<std::filesystem::path> file;
-  std::size_t max_file_bytes = 10 * 1024 * 1024;
-  int max_files = 5;
-  bool async = false;
-  std::size_t async_queue_capacity = 8192;
 };
 
-// Builds the default logger: a console backend (stderr) plus an optional
-// rotating file backend, optionally wrapped in an asynchronous queue.
+// Builds a logger writing to stderr and/or a file.
 Logger CreateDefaultLogger(const LoggerConfig& config);
 
 }  // namespace mgkl::logkit

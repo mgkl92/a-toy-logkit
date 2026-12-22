@@ -3,7 +3,7 @@
 
 #include <glog/logging.h>
 
-#include "mgkl/logkit/log_backend.h"
+#include "mgkl/logkit/log.h"
 
 namespace mgkl::logkit {
 

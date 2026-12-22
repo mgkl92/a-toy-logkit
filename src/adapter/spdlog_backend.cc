@@ -5,8 +5,6 @@
 
 #include <spdlog/spdlog.h>
 
-#include "mgkl/logkit/log_level.h"
-
 namespace mgkl::logkit {
 namespace {
 

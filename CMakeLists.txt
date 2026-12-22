@@ -8,13 +8,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(Threads REQUIRED)
 
 add_library(mgkl_logkit STATIC
-  src/backend/async_backend.cc
-  src/backend/rotating_file_backend.cc
-  src/backend/stream_backend.cc
+  src/log.cc
   src/default_logger.cc
-  src/formatter/text_formatter.cc
-  src/log_manager.cc
-  src/logger.cc
 )
 add_library(mgkl::logkit ALIAS mgkl_logkit)
 target_include_directories(mgkl_logkit PUBLIC
@@ -57,7 +52,7 @@ endif()
 
 if(MGKL_LOGKIT_BUILD_TESTS)
   enable_testing()
-  add_executable(mgkl_logkit_tests tests/logkit_test.cc)
+  add_executable(mgkl_logkit_tests tests/log_test.cc)
   target_link_libraries(mgkl_logkit_tests PRIVATE mgkl_logkit)
   if(MSVC)
     target_compile_options(mgkl_logkit_tests PRIVATE /W4)
