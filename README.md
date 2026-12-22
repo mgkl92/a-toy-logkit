@@ -22,28 +22,11 @@ optional convenience APIs.
 
 ## Usage
 
-Inject a `Logger` into application components and keep configuration in the
-composition root:
+Create a logger in `main` and pass it to the code that needs it:
 
 ```cpp
-#include <utility>
-
 #include "mgkl/logkit/default_logger.h"
 #include "mgkl/logkit/log.h"
-
-class Server {
- public:
-  explicit Server(mgkl::logkit::Logger logger)
-      : logger_(std::move(logger)) {}
-
-  void Start() {
-    MGKL_LOGKIT_INFO_TO(logger_, "server started on port {}", 8080);
-    MGKL_LOGKIT_DEBUG_TO(logger_, "connected: {}", "127.0.0.1");
-  }
-
- private:
-  mgkl::logkit::Logger logger_;
-};
 
 int main() {
   mgkl::logkit::LoggerConfig config;
@@ -52,15 +35,18 @@ int main() {
 
   mgkl::logkit::Logger logger =
       mgkl::logkit::CreateDefaultLogger(config);
-  Server server(logger);
-  server.Start();
+
+  MGKL_LOGKIT_INFO_TO(logger, "server started on port {}", 8080);
+  MGKL_LOGKIT_DEBUG_TO(logger, "connected: {}", "127.0.0.1");
+
   logger.Flush();
   return 0;
 }
 ```
 
-Libraries only include `mgkl/logkit/log.h`, accept a `Logger` by value, and use
-the `_TO` macros. They do not need `LoggerConfig`, backends, or the global
+In a larger application, components can accept `mgkl::logkit::Logger` by
+value in their constructors and use the `_TO` macros. Libraries only include
+`mgkl/logkit/log.h`; they do not need `LoggerConfig`, backends, or the global
 default logger. Tests can inject a `Logger` backed by a test `LogBackend`
 without touching global state.
 
