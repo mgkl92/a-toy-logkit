@@ -100,10 +100,6 @@ class Logger {
   std::shared_ptr<State> state_;
 };
 
-// Process-wide default logger used by the MGKL_LOGKIT_* macros.
-Logger DefaultLogger();
-void SetDefaultLogger(Logger logger);
-
 }  // namespace mgkl::logkit
 
 #define MGKL_LOGKIT_LOG_TO(logger, level, ...) \
@@ -117,25 +113,6 @@ void SetDefaultLogger(Logger logger);
           __VA_ARGS__); \
     } \
   } while (0)
-
-#define MGKL_LOGKIT_TRACE(...) \
-  MGKL_LOGKIT_LOG_TO(::mgkl::logkit::DefaultLogger(), \
-                     ::mgkl::logkit::Level::kTrace, __VA_ARGS__)
-#define MGKL_LOGKIT_DEBUG(...) \
-  MGKL_LOGKIT_LOG_TO(::mgkl::logkit::DefaultLogger(), \
-                     ::mgkl::logkit::Level::kDebug, __VA_ARGS__)
-#define MGKL_LOGKIT_INFO(...) \
-  MGKL_LOGKIT_LOG_TO(::mgkl::logkit::DefaultLogger(), \
-                     ::mgkl::logkit::Level::kInfo, __VA_ARGS__)
-#define MGKL_LOGKIT_WARN(...) \
-  MGKL_LOGKIT_LOG_TO(::mgkl::logkit::DefaultLogger(), \
-                     ::mgkl::logkit::Level::kWarn, __VA_ARGS__)
-#define MGKL_LOGKIT_ERROR(...) \
-  MGKL_LOGKIT_LOG_TO(::mgkl::logkit::DefaultLogger(), \
-                     ::mgkl::logkit::Level::kError, __VA_ARGS__)
-#define MGKL_LOGKIT_CRITICAL(...) \
-  MGKL_LOGKIT_LOG_TO(::mgkl::logkit::DefaultLogger(), \
-                     ::mgkl::logkit::Level::kCritical, __VA_ARGS__)
 
 #define MGKL_LOGKIT_TRACE_TO(logger, ...) \
   MGKL_LOGKIT_LOG_TO(logger, ::mgkl::logkit::Level::kTrace, __VA_ARGS__)
