@@ -94,7 +94,7 @@ Logger LoggerRegistry::Default() {
   return result;
 }
 
-void LoggerRegistry::FlushAll() {
+void LoggerRegistry::Flush() {
   RegistryState& state = State();
   std::vector<Logger> snapshot;
   {

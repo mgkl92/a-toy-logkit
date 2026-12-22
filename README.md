@@ -8,7 +8,8 @@ adapter layer.
 ## Public API
 
 - `Level`, `LevelToStr`, `Config`
-- `Logger`: `Init`, `Log`, `SetLevel`, `GetLevel`, `Flush`, `Shutdown`
+- `Logger`: `Init`, `Log`, per-level `Trace`/`Debug`/`Info`/`Warn`/`Error`/
+  `Critical`, `SetLevel`, `GetLevel`, `Flush`, `Shutdown`
 - `LoggerRegistry`: named handles, default logger, flush, shutdown
 - `MGKL_LOGKIT_*_TO` macros: explicit logger, lazy argument evaluation, source
   location via `std::source_location`
@@ -48,9 +49,12 @@ mgkl::logkit::LoggerRegistry::Register("app", logger);
 mgkl::logkit::LoggerRegistry::SetDefault(logger);
 
 MGKL_LOGKIT_INFO("server started on port {}", 8080);
-mgkl::logkit::LoggerRegistry::FlushAll();
+mgkl::logkit::LoggerRegistry::Flush();
 mgkl::logkit::LoggerRegistry::Shutdown();
 ```
+
+`Logger::Flush()` flushes one handle; `LoggerRegistry::Flush()` proactively flushes
+all named loggers and the default logger.
 
 Named and default loggers can be switched in place:
 

@@ -173,6 +173,29 @@ void TestSetLevel() {
   }
 }
 
+void TestLevelMethods() {
+  auto backend = std::make_shared<RecordingBackend>();
+  Logger logger = LoggerAccess::Make(Level::kTrace, backend);
+
+  logger.Trace("trace {}", 1);
+  logger.Debug("debug {}", 2);
+  logger.Info("info {}", 3);
+  logger.Warn("warn {}", 4);
+  logger.Error("error {}", 5);
+  logger.Critical("critical {}", 6);
+
+  const std::vector<std::string> messages = backend->Messages();
+  MGKL_LOGKIT_TEST_CHECK(messages.size() == 6);
+  if (messages.size() == 6) {
+    MGKL_LOGKIT_TEST_CHECK(messages[0] == "trace 1");
+    MGKL_LOGKIT_TEST_CHECK(messages[1] == "debug 2");
+    MGKL_LOGKIT_TEST_CHECK(messages[2] == "info 3");
+    MGKL_LOGKIT_TEST_CHECK(messages[3] == "warn 4");
+    MGKL_LOGKIT_TEST_CHECK(messages[4] == "error 5");
+    MGKL_LOGKIT_TEST_CHECK(messages[5] == "critical 6");
+  }
+}
+
 void TestStreamBackend() {
   FILE* stream = std::tmpfile();
   MGKL_LOGKIT_TEST_CHECK(stream != nullptr);
@@ -368,14 +391,14 @@ void TestRegistryGetMissing() {
   }
 }
 
-void TestRegistryFlushAll() {
+void TestRegistryFlush() {
   auto named_backend = std::make_shared<RecordingBackend>();
   auto default_backend = std::make_shared<RecordingBackend>();
   LoggerRegistry::Register(
       "flush", LoggerAccess::Make(Level::kInfo, named_backend));
   LoggerRegistry::SetDefault(
       LoggerAccess::Make(Level::kInfo, default_backend));
-  LoggerRegistry::FlushAll();
+  LoggerRegistry::Flush();
 
   MGKL_LOGKIT_TEST_CHECK(named_backend->FlushCount() >= 1);
   MGKL_LOGKIT_TEST_CHECK(default_backend->FlushCount() >= 1);
@@ -454,13 +477,14 @@ int main() {
   TestLazyEvaluation();
   TestNullLogger();
   TestSetLevel();
+  TestLevelMethods();
   TestStreamBackend();
   TestDefaultLoggerWithFile();
   TestLoggerInitWithConfig();
   TestRegistryDefault();
   TestRegistryNamedSwitch();
   TestRegistryGetMissing();
-  TestRegistryFlushAll();
+  TestRegistryFlush();
   TestConcurrentLogging();
   TestConcurrentSwitch();
   TestRegistryShutdown();

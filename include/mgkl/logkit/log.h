@@ -81,6 +81,36 @@ class Logger {
   explicit operator bool() const;
 
   template <class... Args>
+  void Trace(std::format_string<Args...> fmt, Args&&... args) const {
+    Log(Level::kTrace, fmt, std::forward<Args>(args)...);
+  }
+
+  template <class... Args>
+  void Debug(std::format_string<Args...> fmt, Args&&... args) const {
+    Log(Level::kDebug, fmt, std::forward<Args>(args)...);
+  }
+
+  template <class... Args>
+  void Info(std::format_string<Args...> fmt, Args&&... args) const {
+    Log(Level::kInfo, fmt, std::forward<Args>(args)...);
+  }
+
+  template <class... Args>
+  void Warn(std::format_string<Args...> fmt, Args&&... args) const {
+    Log(Level::kWarn, fmt, std::forward<Args>(args)...);
+  }
+
+  template <class... Args>
+  void Error(std::format_string<Args...> fmt, Args&&... args) const {
+    Log(Level::kError, fmt, std::forward<Args>(args)...);
+  }
+
+  template <class... Args>
+  void Critical(std::format_string<Args...> fmt, Args&&... args) const {
+    Log(Level::kCritical, fmt, std::forward<Args>(args)...);
+  }
+
+  template <class... Args>
   void Log(Level level, std::source_location location,
            std::format_string<Args...> fmt, Args&&... args) const {
     if (!ShouldLog(level)) return;
@@ -117,7 +147,7 @@ class LoggerRegistry {
   static Logger Get(std::string_view name);
   static void SetDefault(Logger logger);
   static Logger Default();
-  static void FlushAll();
+  static void Flush();
   static void Shutdown();
 };
 
