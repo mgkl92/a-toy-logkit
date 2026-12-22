@@ -1,13 +1,11 @@
 #ifndef MGKL_LOGKIT_ADAPTER_SPDLOG_H_
 #define MGKL_LOGKIT_ADAPTER_SPDLOG_H_
 
-#include "mgkl/logkit/log.h"
-
 namespace mgkl::logkit {
 
-// Creates a spdlog-backed logger from the common config. Supported options:
+// Registers the "spdlog" adapter factory. Supported options:
 // "pattern", "max_files", and "max_file_size". Unknown options are ignored.
-Logger CreateSpdlogLogger(const Config& config);
+void RegisterSpdlogAdapter();
 
 }  // namespace mgkl::logkit
 

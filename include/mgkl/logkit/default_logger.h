@@ -3,14 +3,6 @@
 
 #include "mgkl/logkit/log.h"
 
-namespace mgkl::logkit {
-
-// Builds a logger writing to stderr and/or a file. Returns a disabled logger
-// when both outputs are disabled.
-Logger CreateDefaultLogger(const Config& config);
-
-}  // namespace mgkl::logkit
-
 #define MGKL_LOGKIT_TRACE(...) \
   MGKL_LOGKIT_LOG_TO(::mgkl::logkit::LoggerRegistry::Default(), \
                      ::mgkl::logkit::Level::kTrace, __VA_ARGS__)

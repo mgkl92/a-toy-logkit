@@ -142,8 +142,6 @@ Logger CreateSpdlogLoggerImpl(const Config& config) {
       config.level, std::make_shared<SpdlogBackend>(std::move(logger)));
 }
 
-}  // namespace
-
 Logger CreateSpdlogLogger(const Config& config) {
 #if defined(__cpp_exceptions) || defined(__EXCEPTIONS) || \
     defined(_CPPUNWIND)
@@ -155,6 +153,12 @@ Logger CreateSpdlogLogger(const Config& config) {
 #else
   return CreateSpdlogLoggerImpl(config);
 #endif
+}
+
+}  // namespace
+
+void RegisterSpdlogAdapter() {
+  LoggerRegistry::RegisterAdapter("spdlog", CreateSpdlogLogger);
 }
 
 }  // namespace mgkl::logkit

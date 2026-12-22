@@ -3,10 +3,12 @@
 #include <chrono>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
 
+#include "internal/adapter_registry.h"
 #include "internal/backend.h"
 
 namespace mgkl::logkit {
@@ -17,7 +19,16 @@ struct Logger::State {
   std::shared_ptr<LogBackend> backend;
 };
 
-Logger::Logger() = default;
+Logger::Logger() : state_(std::make_shared<State>()) {}
+
+bool Logger::Init(const Config& config) {
+  std::optional<Logger> created = detail::CreateAdapterLogger(config);
+  if (!created.has_value()) return false;
+  std::shared_ptr<LogBackend> old =
+      detail::LoggerAccess::Reset(*this, *created);
+  if (old) old->Flush();
+  return true;
+}
 
 bool Logger::ShouldLog(Level level) const {
   if (!state_) return false;
@@ -30,12 +41,14 @@ bool Logger::ShouldLog(Level level) const {
 void Logger::SetLevel(Level level) {
   if (!state_) return;
   std::lock_guard<std::mutex> lock(state_->mutex);
+  if (!state_->backend) return;
   state_->level = level;
 }
 
 Level Logger::GetLevel() const {
   if (!state_) return Level::kOff;
   std::lock_guard<std::mutex> lock(state_->mutex);
+  if (!state_->backend) return Level::kOff;
   return state_->level;
 }
 
@@ -96,7 +109,6 @@ namespace detail {
 Logger LoggerAccess::Make(Level level,
                           std::shared_ptr<LogBackend> backend) {
   Logger logger;
-  logger.state_ = std::make_shared<Logger::State>();
   logger.state_->level = level;
   logger.state_->backend = std::move(backend);
   return logger;

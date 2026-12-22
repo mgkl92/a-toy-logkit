@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <source_location>
@@ -45,6 +46,7 @@ constexpr const char* LevelToStr(Level level) noexcept {
 }
 
 struct Config {
+  std::string adapter = "default";
   Level level = Level::kInfo;
   bool console = true;
   bool color = false;
@@ -56,13 +58,16 @@ namespace detail {
 struct LoggerAccess;
 }  // namespace detail
 
-// Copyable handle to a logging channel. Copies share mutable state, so
-// switching the backend through LoggerRegistry updates every existing handle.
-// A default-constructed Logger is a disabled no-op and safe to embed in
-// library classes.
+// Copyable handle to a logging channel. Copies share mutable state, so Init
+// and registry switches update every existing handle. A default-constructed
+// Logger is a disabled no-op and safe to embed in library classes.
 class Logger {
  public:
   Logger();
+
+  // Initialize or reinitialize this handle in place using the adapter named
+  // by config.adapter. Returns false when the adapter is not registered.
+  bool Init(const Config& config);
 
   bool ShouldLog(Level level) const;
   void SetLevel(Level level);
@@ -98,10 +103,14 @@ class Logger {
   std::shared_ptr<State> state_;
 };
 
-// Process-wide named logger handles and default logger. Re-registering an
-// existing name switches the shared state in place so existing handles follow.
+using AdapterFactory = std::function<Logger(const Config&)>;
+
+// Process-wide named logger handles, adapter factories, and default logger.
+// Re-registering an existing name switches the shared state in place so
+// existing handles follow.
 class LoggerRegistry {
  public:
+  static void RegisterAdapter(std::string name, AdapterFactory factory);
   static void Register(std::string name, Logger logger);
   static Logger Get(std::string_view name);
   static void SetDefault(Logger logger);

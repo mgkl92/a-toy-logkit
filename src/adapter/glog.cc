@@ -51,8 +51,6 @@ std::mutex& GlogMutex() {
   return mutex;
 }
 
-}  // namespace
-
 Logger CreateGlogLogger(const Config& config) {
   if (!config.console && !config.file.has_value()) {
     return detail::LoggerAccess::Make(config.level, nullptr);
@@ -87,6 +85,12 @@ Logger CreateGlogLogger(const Config& config) {
 
   return detail::LoggerAccess::Make(
       config.level, std::make_shared<GlogBackend>());
+}
+
+}  // namespace
+
+void RegisterGlogAdapter() {
+  LoggerRegistry::RegisterAdapter("glog", CreateGlogLogger);
 }
 
 }  // namespace mgkl::logkit
