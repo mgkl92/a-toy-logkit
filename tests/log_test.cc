@@ -12,21 +12,22 @@
 #include <vector>
 
 #include "mgkl/logkit/default_logger.h"
+#include "mgkl/logkit/detail/backend.h"
 #include "mgkl/logkit/log.h"
 
 namespace {
 
+using mgkl::logkit::Config;
 using mgkl::logkit::CreateDefaultLogger;
-using mgkl::logkit::DefaultLogger;
 using mgkl::logkit::Level;
+using mgkl::logkit::LevelToStr;
 using mgkl::logkit::LogBackend;
 using mgkl::logkit::Logger;
-using mgkl::logkit::LoggerConfig;
+using mgkl::logkit::LoggerRegistry;
 using mgkl::logkit::LogRecord;
-using mgkl::logkit::SetDefaultLogger;
 using mgkl::logkit::SourceLocation;
 using mgkl::logkit::StreamBackend;
-using mgkl::logkit::LevelToStr;
+using mgkl::logkit::detail::LoggerAccess;
 
 struct TestState {
   int checks = 0;
@@ -55,7 +56,10 @@ class RecordingBackend final : public LogBackend {
     records_.push_back(record);
   }
 
-  void Flush() override {}
+  void Flush() override {
+    std::lock_guard<std::mutex> lock(mutex_);
+    ++flush_count_;
+  }
 
   std::vector<LogRecord> Records() const {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -72,9 +76,15 @@ class RecordingBackend final : public LogBackend {
     return messages;
   }
 
+  int FlushCount() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return flush_count_;
+  }
+
  private:
   mutable std::mutex mutex_;
   std::vector<LogRecord> records_;
+  int flush_count_ = 0;
 };
 
 int NextValue(int* counter) {
@@ -91,7 +101,7 @@ void TestLevelToStr() {
 
 void TestFilteringAndFields() {
   auto backend = std::make_shared<RecordingBackend>();
-  Logger logger(Level::kWarn, backend);
+  Logger logger = LoggerAccess::Make(Level::kWarn, backend);
 
   MGKL_LOGKIT_TRACE_TO(logger, "trace {}", 1);
   MGKL_LOGKIT_DEBUG_TO(logger, "debug {}", 2);
@@ -116,7 +126,7 @@ void TestFilteringAndFields() {
 
 void TestLazyEvaluation() {
   auto backend = std::make_shared<RecordingBackend>();
-  Logger logger(Level::kInfo, backend);
+  Logger logger = LoggerAccess::Make(Level::kInfo, backend);
 
   int evaluations = 0;
   MGKL_LOGKIT_DEBUG_TO(logger, "value={}", NextValue(&evaluations));
@@ -144,11 +154,12 @@ void TestNullLogger() {
   logger.SetLevel(Level::kTrace);
   MGKL_LOGKIT_TEST_CHECK(logger.GetLevel() == Level::kOff);
   logger.Flush();
+  logger.Shutdown();
 }
 
 void TestSetLevel() {
   auto backend = std::make_shared<RecordingBackend>();
-  Logger logger(Level::kError, backend);
+  Logger logger = LoggerAccess::Make(Level::kError, backend);
 
   MGKL_LOGKIT_WARN_TO(logger, "warn");
   logger.SetLevel(Level::kDebug);
@@ -167,7 +178,7 @@ void TestStreamBackend() {
   if (stream == nullptr) return;
 
   auto backend = std::make_shared<StreamBackend>(stream, false);
-  Logger logger(Level::kInfo, backend);
+  Logger logger = LoggerAccess::Make(Level::kInfo, backend);
   MGKL_LOGKIT_INFO_TO(logger, "stream message {}", 7);
   backend->Flush();
 
@@ -187,7 +198,7 @@ void TestStreamBackend() {
   if (color_stream == nullptr) return;
 
   auto color_backend = std::make_shared<StreamBackend>(color_stream, true);
-  Logger color_logger(Level::kInfo, color_backend);
+  Logger color_logger = LoggerAccess::Make(Level::kInfo, color_backend);
   MGKL_LOGKIT_WARN_TO(color_logger, "colored");
   color_backend->Flush();
 
@@ -210,7 +221,7 @@ void TestDefaultLoggerWithFile() {
   const std::filesystem::path path = dir / "app.log";
 
   {
-    LoggerConfig config;
+    Config config;
     config.level = Level::kDebug;
     config.console = false;
     config.file = path;
@@ -230,31 +241,95 @@ void TestDefaultLoggerWithFile() {
                          std::string::npos);
   std::filesystem::remove_all(dir, error);
 
-  LoggerConfig empty_config;
+  Config empty_config;
   empty_config.console = false;
   Logger disabled = CreateDefaultLogger(empty_config);
   MGKL_LOGKIT_TEST_CHECK(!disabled);
+  MGKL_LOGKIT_TEST_CHECK(!disabled.ShouldLog(Level::kError));
 }
 
-void TestGlobalDefaultLogger() {
-  Logger lazy = DefaultLogger();
+void TestRegistryDefault() {
+  Logger lazy = LoggerRegistry::Default();
   MGKL_LOGKIT_TEST_CHECK(static_cast<bool>(lazy));
 
   auto backend = std::make_shared<RecordingBackend>();
-  SetDefaultLogger(Logger(Level::kInfo, backend));
+  LoggerRegistry::SetDefault(LoggerAccess::Make(Level::kInfo, backend));
   MGKL_LOGKIT_INFO("global {}", 3);
   MGKL_LOGKIT_DEBUG("filtered");
+  MGKL_LOGKIT_INFO_TO(lazy, "lazy {}", 4);
+
+  const std::vector<std::string> messages = backend->Messages();
+  MGKL_LOGKIT_TEST_CHECK(messages.size() == 2);
+  if (messages.size() == 2) {
+    MGKL_LOGKIT_TEST_CHECK(messages[0] == "global 3");
+    MGKL_LOGKIT_TEST_CHECK(messages[1] == "lazy 4");
+  }
+}
+
+void TestRegistryNamedSwitch() {
+  auto first_backend = std::make_shared<RecordingBackend>();
+  auto second_backend = std::make_shared<RecordingBackend>();
+
+  Logger first = LoggerAccess::Make(Level::kInfo, first_backend);
+  LoggerRegistry::Register("app", first);
+  Logger handle = LoggerRegistry::Get("app");
+
+  MGKL_LOGKIT_INFO_TO(handle, "one");
+  MGKL_LOGKIT_TEST_CHECK(first_backend->Messages().size() == 1);
+
+  Logger second = LoggerAccess::Make(Level::kInfo, second_backend);
+  LoggerRegistry::Register("app", second);
+
+  MGKL_LOGKIT_INFO_TO(handle, "two");
+  MGKL_LOGKIT_INFO_TO(first, "three");
+
+  MGKL_LOGKIT_TEST_CHECK(first_backend->Messages().size() == 1);
+  const std::vector<std::string> messages = second_backend->Messages();
+  MGKL_LOGKIT_TEST_CHECK(messages.size() == 2);
+  if (messages.size() == 2) {
+    MGKL_LOGKIT_TEST_CHECK(messages[0] == "two");
+    MGKL_LOGKIT_TEST_CHECK(messages[1] == "three");
+  }
+
+  LoggerRegistry::Register("disabled", Logger());
+  Logger disabled = LoggerRegistry::Get("disabled");
+  MGKL_LOGKIT_TEST_CHECK(!disabled);
+  LoggerRegistry::Register(
+      "disabled", LoggerAccess::Make(Level::kInfo, first_backend));
+  MGKL_LOGKIT_TEST_CHECK(static_cast<bool>(disabled));
+  MGKL_LOGKIT_INFO_TO(disabled, "revived");
+  MGKL_LOGKIT_TEST_CHECK(first_backend->Messages().size() == 2);
+}
+
+void TestRegistryGetMissing() {
+  auto backend = std::make_shared<RecordingBackend>();
+  LoggerRegistry::SetDefault(LoggerAccess::Make(Level::kInfo, backend));
+  Logger missing = LoggerRegistry::Get("missing");
+  MGKL_LOGKIT_INFO_TO(missing, "fallback");
 
   const std::vector<std::string> messages = backend->Messages();
   MGKL_LOGKIT_TEST_CHECK(messages.size() == 1);
   if (messages.size() == 1) {
-    MGKL_LOGKIT_TEST_CHECK(messages[0] == "global 3");
+    MGKL_LOGKIT_TEST_CHECK(messages[0] == "fallback");
   }
+}
+
+void TestRegistryFlushAll() {
+  auto named_backend = std::make_shared<RecordingBackend>();
+  auto default_backend = std::make_shared<RecordingBackend>();
+  LoggerRegistry::Register(
+      "flush", LoggerAccess::Make(Level::kInfo, named_backend));
+  LoggerRegistry::SetDefault(
+      LoggerAccess::Make(Level::kInfo, default_backend));
+  LoggerRegistry::FlushAll();
+
+  MGKL_LOGKIT_TEST_CHECK(named_backend->FlushCount() >= 1);
+  MGKL_LOGKIT_TEST_CHECK(default_backend->FlushCount() >= 1);
 }
 
 void TestConcurrentLogging() {
   auto backend = std::make_shared<RecordingBackend>();
-  Logger logger(Level::kInfo, backend);
+  Logger logger = LoggerAccess::Make(Level::kInfo, backend);
   constexpr int kThreads = 4;
   constexpr int kPerThread = 200;
 
@@ -272,6 +347,51 @@ void TestConcurrentLogging() {
                          kThreads * kPerThread);
 }
 
+void TestConcurrentSwitch() {
+  auto first = std::make_shared<RecordingBackend>();
+  auto second = std::make_shared<RecordingBackend>();
+  LoggerRegistry::Register(
+      "concurrent", LoggerAccess::Make(Level::kInfo, first));
+  Logger logger = LoggerRegistry::Get("concurrent");
+  constexpr int kThreads = 4;
+  constexpr int kPerThread = 200;
+
+  std::vector<std::thread> threads;
+  for (int t = 0; t < kThreads; ++t) {
+    threads.emplace_back([logger, t]() mutable {
+      for (int i = 0; i < kPerThread; ++i) {
+        MGKL_LOGKIT_INFO_TO(logger, "switch {} {}", t, i);
+      }
+    });
+  }
+  for (int i = 0; i < 100; ++i) {
+    auto backend = (i % 2 == 0) ? second : first;
+    LoggerRegistry::Register(
+        "concurrent", LoggerAccess::Make(Level::kInfo, backend));
+  }
+  for (std::thread& thread : threads) thread.join();
+
+  const std::size_t total =
+      first->Messages().size() + second->Messages().size();
+  MGKL_LOGKIT_TEST_CHECK(total == kThreads * kPerThread);
+}
+
+void TestRegistryShutdown() {
+  auto backend = std::make_shared<RecordingBackend>();
+  LoggerRegistry::Register(
+      "shutdown", LoggerAccess::Make(Level::kInfo, backend));
+  Logger handle = LoggerRegistry::Get("shutdown");
+  MGKL_LOGKIT_INFO_TO(handle, "before");
+
+  LoggerRegistry::Shutdown();
+  MGKL_LOGKIT_TEST_CHECK(!handle);
+  MGKL_LOGKIT_INFO_TO(handle, "after");
+  MGKL_LOGKIT_TEST_CHECK(backend->Messages().size() == 1);
+
+  LoggerRegistry::Shutdown();
+  MGKL_LOGKIT_TEST_CHECK(!LoggerRegistry::Default());
+}
+
 }  // namespace
 
 int main() {
@@ -282,8 +402,13 @@ int main() {
   TestSetLevel();
   TestStreamBackend();
   TestDefaultLoggerWithFile();
-  TestGlobalDefaultLogger();
+  TestRegistryDefault();
+  TestRegistryNamedSwitch();
+  TestRegistryGetMissing();
+  TestRegistryFlushAll();
   TestConcurrentLogging();
+  TestConcurrentSwitch();
+  TestRegistryShutdown();
 
   std::cout << State().checks << " checks, " << State().failures
             << " failures\n";

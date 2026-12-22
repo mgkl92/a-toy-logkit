@@ -1,6 +1,5 @@
 #include "mgkl/logkit/default_logger.h"
 
-#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <ctime>
@@ -12,6 +11,8 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+
+#include "mgkl/logkit/detail/backend.h"
 
 namespace mgkl::logkit {
 namespace {
@@ -98,16 +99,6 @@ class CompositeBackend final : public LogBackend {
   std::vector<std::shared_ptr<LogBackend>> backends_;
 };
 
-struct DefaultState {
-  std::mutex mutex;
-  std::atomic<std::shared_ptr<const Logger>> logger;
-};
-
-DefaultState& GetDefaultState() {
-  static DefaultState state;
-  return state;
-}
-
 }  // namespace
 
 StreamBackend::StreamBackend(FILE* stream, bool color)
@@ -154,31 +145,7 @@ void FileBackend::Flush() {
   if (file_.is_open()) file_.flush();
 }
 
-Logger DefaultLogger() {
-  DefaultState& state = GetDefaultState();
-  std::shared_ptr<const Logger> current =
-      state.logger.load(std::memory_order_acquire);
-  if (current) return *current;
-
-  std::lock_guard<std::mutex> lock(state.mutex);
-  current = state.logger.load(std::memory_order_relaxed);
-  if (!current) {
-    current = std::make_shared<const Logger>(
-        CreateDefaultLogger(LoggerConfig{}));
-    state.logger.store(current, std::memory_order_release);
-  }
-  return *current;
-}
-
-void SetDefaultLogger(Logger logger) {
-  DefaultState& state = GetDefaultState();
-  std::shared_ptr<const Logger> stored =
-      std::make_shared<const Logger>(std::move(logger));
-  std::lock_guard<std::mutex> lock(state.mutex);
-  state.logger.store(std::move(stored), std::memory_order_release);
-}
-
-Logger CreateDefaultLogger(const LoggerConfig& config) {
+Logger CreateDefaultLogger(const Config& config) {
   std::vector<std::shared_ptr<LogBackend>> backends;
   if (config.console) {
     backends.push_back(std::make_shared<StreamBackend>(stderr, config.color));
@@ -187,15 +154,16 @@ Logger CreateDefaultLogger(const LoggerConfig& config) {
     backends.push_back(std::make_shared<FileBackend>(*config.file));
   }
 
-  std::shared_ptr<LogBackend> backend;
   if (backends.empty()) {
-    return Logger();
-  } else if (backends.size() == 1) {
+    return detail::LoggerAccess::Make(config.level, nullptr);
+  }
+  std::shared_ptr<LogBackend> backend;
+  if (backends.size() == 1) {
     backend = backends.front();
   } else {
     backend = std::make_shared<CompositeBackend>(std::move(backends));
   }
-  return Logger(config.level, std::move(backend));
+  return detail::LoggerAccess::Make(config.level, std::move(backend));
 }
 
 }  // namespace mgkl::logkit

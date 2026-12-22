@@ -9,6 +9,7 @@ find_package(Threads REQUIRED)
 
 add_library(mgkl_logkit STATIC
   src/log.cc
+  src/registry.cc
   src/default_logger.cc
 )
 add_library(mgkl::logkit ALIAS mgkl_logkit)
@@ -32,9 +33,10 @@ option(MGKL_LOGKIT_WITH_GLOG "Build the optional glog adapter" OFF)
 
 if(MGKL_LOGKIT_WITH_SPDLOG)
   find_package(spdlog CONFIG REQUIRED)
-  add_library(mgkl_logkit_spdlog STATIC src/adapter/spdlog_backend.cc)
+  add_library(mgkl_logkit_spdlog STATIC src/adapter/spdlog.cc)
   add_library(mgkl::logkit_spdlog ALIAS mgkl_logkit_spdlog)
-  target_link_libraries(mgkl_logkit_spdlog PUBLIC mgkl_logkit spdlog::spdlog)
+  target_link_libraries(mgkl_logkit_spdlog PUBLIC mgkl_logkit)
+  target_link_libraries(mgkl_logkit_spdlog PRIVATE spdlog::spdlog)
   target_include_directories(mgkl_logkit_spdlog PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   )
@@ -42,9 +44,10 @@ endif()
 
 if(MGKL_LOGKIT_WITH_GLOG)
   find_package(glog CONFIG REQUIRED)
-  add_library(mgkl_logkit_glog STATIC src/adapter/glog_backend.cc)
+  add_library(mgkl_logkit_glog STATIC src/adapter/glog.cc)
   add_library(mgkl::logkit_glog ALIAS mgkl_logkit_glog)
-  target_link_libraries(mgkl_logkit_glog PUBLIC mgkl_logkit glog::glog)
+  target_link_libraries(mgkl_logkit_glog PUBLIC mgkl_logkit)
+  target_link_libraries(mgkl_logkit_glog PRIVATE glog::glog)
   target_include_directories(mgkl_logkit_glog PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   )

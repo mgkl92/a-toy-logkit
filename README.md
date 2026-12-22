@@ -1,62 +1,54 @@
 # mgkl-logkit
 
-A small C++20 logging abstraction with a default logger and optional adapters
-for existing logging libraries.
+A small C++20 logging facade with a default logger, a named logger registry,
+and optional adapters for existing logging libraries. Application code uses
+one `Logger` API and logging macros; the composition root chooses and switches
+the backend without changing business code.
 
 ## Architecture
 
-- `Level`, `SourceLocation`, `LogRecord`: logging data model.
-- `LogBackend`: the only backend SPI with `Write(const LogRecord&)` and
-  `Flush()`.
-- `Logger`: copyable frontend handle with level filtering, `std::format`
-  message formatting, and source-location capture.
+- `Level`, `LevelToStr`, `SourceLocation`, `Config`: public logging types.
+- `Logger`: copyable handle to a shared mutable channel. Supports
+  `Log`, `SetLevel`, `GetLevel`, `Flush`, and `Shutdown`.
+- `LoggerRegistry`: process-wide named handles, the default logger, and
+  in-place backend switching. Existing handles follow a switch.
 - `MGKL_LOGKIT_*_TO` macros: explicit-logger macros with lazy argument
   evaluation and source-location capture.
-- `StreamBackend` / `FileBackend`: built-in default outputs.
-- `CreateDefaultLogger` / `SetDefaultLogger`: default logger setup.
-- `adapter/`: optional spdlog and glog adapters.
+- `MGKL_LOGKIT_*` macros: shorthand macros using `LoggerRegistry::Default()`.
+- `detail/backend.h`: internal `LogRecord` / `LogBackend` SPI and built-in
+  backends. Ordinary users do not include this header.
+- `default_logger.h`: `CreateDefaultLogger` factory and shorthand macros.
+- `adapter/`: optional spdlog and glog factories. Their headers do not expose
+  third-party types.
 
-`log.h` contains no global state. The process-wide default logger and the
-shorthand `MGKL_LOGKIT_INFO(...)` macros live in `default_logger.h` and are
-optional convenience APIs.
+The core library has no third-party dependencies and builds with
+`-fno-exceptions`.
 
 ## Usage
 
-Create a logger in `main` and pass it to the code that needs it:
+### Registry and default logger
 
 ```cpp
 #include "mgkl/logkit/default_logger.h"
 #include "mgkl/logkit/log.h"
 
 int main() {
-  mgkl::logkit::LoggerConfig config;
+  mgkl::logkit::Config config;
   config.level = mgkl::logkit::Level::kDebug;
   config.file = "logs/app.log";  // optional; stderr only when omitted
 
-  mgkl::logkit::Logger logger =
-      mgkl::logkit::CreateDefaultLogger(config);
+  mgkl::logkit::LoggerRegistry::Register(
+      "app", mgkl::logkit::CreateDefaultLogger(config));
+  mgkl::logkit::LoggerRegistry::SetDefault(
+      mgkl::logkit::LoggerRegistry::Get("app"));
 
-  MGKL_LOGKIT_INFO_TO(logger, "server started on port {}", 8080);
-  MGKL_LOGKIT_DEBUG_TO(logger, "connected: {}", "127.0.0.1");
+  MGKL_LOGKIT_INFO("server started on port {}", 8080);
+  MGKL_LOGKIT_DEBUG("connected: {}", "127.0.0.1");
 
-  logger.Flush();
+  mgkl::logkit::LoggerRegistry::FlushAll();
+  mgkl::logkit::LoggerRegistry::Shutdown();
   return 0;
 }
-```
-
-In a larger application, components can accept `mgkl::logkit::Logger` by
-value in their constructors and use the `_TO` macros. Libraries only include
-`mgkl/logkit/log.h`; they do not need `LoggerConfig`, backends, or the global
-default logger. Tests can inject a `Logger` backed by a test `LogBackend`
-without touching global state.
-
-For small programs, the shorthand global macros are available from
-`default_logger.h`:
-
-```cpp
-mgkl::logkit::SetDefaultLogger(
-    mgkl::logkit::CreateDefaultLogger(config));
-MGKL_LOGKIT_INFO("server started on port {}", 8080);
 ```
 
 Output format:
@@ -65,30 +57,102 @@ Output format:
 2026-12-22 12:40:35.132 [INFO] [basic.cc:13] server started on port 8080
 ```
 
-The macros check `ShouldLog` before evaluating arguments, and format strings
-are validated at compile time through `std::format_string`.
+### Injection
 
-## Adapters
-
-Core headers do not include third-party headers. An adapter only implements
-`LogBackend`:
+Components can accept `Logger` by value and use the explicit macros. Libraries
+only need `mgkl/logkit/log.h`.
 
 ```cpp
-class MyBackend final : public mgkl::logkit::LogBackend {
- public:
-  void Write(const mgkl::logkit::LogRecord& record) override {
-    // Map record.level, timestamp, location, and message to the target.
-  }
-  void Flush() override {}
+void HandleRequest(mgkl::logkit::Logger logger) {
+  MGKL_LOGKIT_INFO_TO(logger, "request started");
+}
+```
+
+Tests can inject a logger backed by a recording backend without touching
+global state.
+
+### Switching backends
+
+Re-registering an existing name switches the shared state in place, so all
+handles already obtained from `Get` or the default registry keep working:
+
+```cpp
+mgkl::logkit::LoggerRegistry::Register(
+    "app", mgkl::logkit::CreateSpdlogLogger(new_config));
+
+// Previously obtained handles now write to spdlog.
+```
+
+`SetDefault` behaves the same way for handles returned by `Default()`:
+
+```cpp
+mgkl::logkit::LoggerRegistry::SetDefault(
+    mgkl::logkit::CreateGlogLogger(new_config));
+```
+
+`Register` and `SetDefault` copy the new backend and level into the existing
+shared state. The previous backend is flushed outside the registry lock and
+released once in-flight log calls finish.
+
+## Configuration
+
+```cpp
+struct Config {
+  Level level = Level::kInfo;
+  bool console = true;
+  bool color = false;
+  std::optional<std::filesystem::path> file;
+  std::unordered_map<std::string, std::string> options;
 };
 ```
 
-Provided adapters:
+The common fields are interpreted by each backend. `options` is the
+adapter-specific channel; unknown keys are ignored.
 
-- `include/mgkl/logkit/adapter/spdlog_backend.h`
-- `include/mgkl/logkit/adapter/glog_backend.h`
+## Adapters
 
-They are disabled by default:
+Provided factories:
+
+```cpp
+// include/mgkl/logkit/adapter/spdlog.h
+mgkl::logkit::Logger CreateSpdlogLogger(const mgkl::logkit::Config& config);
+
+// include/mgkl/logkit/adapter/glog.h
+mgkl::logkit::Logger CreateGlogLogger(const mgkl::logkit::Config& config);
+```
+
+Each adapter owns the initialization of its third-party library; application
+code does not create `spdlog::logger` or touch glog flags directly.
+
+### spdlog
+
+Supported `options`:
+
+- `pattern`: formatter pattern applied to every sink
+- `max_files` and `max_file_size`: when both are positive integers, use a
+  rotating file sink; otherwise use a basic file sink
+
+Console output uses stderr (color sink when `color` is true). The spdlog
+logger level is set to trace so the frontend `Logger` owns level filtering.
+Third-party exceptions are swallowed on write, flush, and creation; creation
+failure returns a disabled logger.
+
+### glog
+
+Supported `options`:
+
+- `log_dir`: directory passed to glog; otherwise `file`'s parent directory is
+  used when present
+
+glog initialization is process-wide and happens once. Console/file/color map
+to glog's stderr and log-directory flags; the adapter does not call
+`ShutdownGoogleLogging`. glog's output format is controlled by glog itself.
+
+Formatting is backend-owned: the default backend uses a fixed format, spdlog
+uses its own formatter (or the `pattern` option), and glog uses its native
+format.
+
+Adapters are disabled by default:
 
 ```bash
 cmake -S . -B build -G Ninja \
@@ -105,14 +169,16 @@ cmake -S . -B build -G Ninja \
 ## Layout
 
 ```
-include/mgkl/logkit/log.h             core types, Logger, explicit macros
-include/mgkl/logkit/default_logger.h  default backends, factory, global macros
-include/mgkl/logkit/adapter/          optional third-party adapters
+include/mgkl/logkit/log.h             public types, Logger, registry, macros
+include/mgkl/logkit/default_logger.h  default factory and shorthand macros
+include/mgkl/logkit/detail/backend.h  internal SPI and default backends
+include/mgkl/logkit/adapter/          optional spdlog/glog factories
 src/log.cc                            Logger implementation
+src/registry.cc                       LoggerRegistry implementation
 src/default_logger.cc                 default backends and factory
 src/adapter/                          optional adapter implementations
 tests/log_test.cc                     unit tests
-examples/basic.cc                     dependency-injection example
+examples/basic.cc                     registry usage example
 ```
 
 ## Build and test
@@ -125,6 +191,13 @@ ctest --test-dir build --output-on-failure
 
 ## Limitations
 
-- No asynchronous backend or file rotation.
-- No named logger registry; use explicit `Logger` handles.
-- File rotation and advanced configuration belong to adapters such as spdlog.
+- No asynchronous queue or background worker.
+- No default-backend file rotation; spdlog can provide rotation through
+  options.
+- No filters, fanout, callbacks, level inheritance, or hierarchical logger
+  names.
+- No default-logger alias chain; `SetDefault` copies the current backend into
+  the persistent default handle.
+- No adapter registry or typed adapter configuration; factories and `Config`
+  options are sufficient for the current scope.
+- Formatting is owned by each backend rather than a core formatter interface.

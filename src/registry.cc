@@ -1,0 +1,129 @@
+#include "mgkl/logkit/log.h"
+
+#include <memory>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+#include "mgkl/logkit/default_logger.h"
+#include "mgkl/logkit/detail/backend.h"
+
+namespace mgkl::logkit {
+namespace {
+
+struct RegistryState {
+  RegistryState()
+      : default_logger(detail::LoggerAccess::MakeDisabled()) {}
+
+  std::mutex mutex;
+  std::unordered_map<std::string, Logger> loggers;
+  Logger default_logger;
+  bool default_initialized = false;
+  bool shutdown = false;
+};
+
+RegistryState& State() {
+  static RegistryState state;
+  return state;
+}
+
+void FlushOld(const std::shared_ptr<LogBackend>& backend) {
+  if (backend) backend->Flush();
+}
+
+}  // namespace
+
+void LoggerRegistry::Register(std::string name, Logger logger) {
+  RegistryState& state = State();
+  Logger existing;
+  bool found = false;
+  {
+    std::lock_guard<std::mutex> lock(state.mutex);
+    auto it = state.loggers.find(name);
+    if (it != state.loggers.end()) {
+      existing = it->second;
+      found = true;
+    } else {
+      if (!detail::LoggerAccess::HasState(logger)) {
+        logger = detail::LoggerAccess::MakeDisabled();
+      }
+      state.loggers.emplace(std::move(name), std::move(logger));
+    }
+  }
+  if (!found) return;
+  FlushOld(detail::LoggerAccess::Reset(existing, logger));
+}
+
+Logger LoggerRegistry::Get(std::string_view name) {
+  RegistryState& state = State();
+  {
+    std::lock_guard<std::mutex> lock(state.mutex);
+    auto it = state.loggers.find(std::string(name));
+    if (it != state.loggers.end()) return it->second;
+  }
+  return Default();
+}
+
+void LoggerRegistry::SetDefault(Logger logger) {
+  RegistryState& state = State();
+  Logger target;
+  {
+    std::lock_guard<std::mutex> lock(state.mutex);
+    state.default_initialized = true;
+    target = state.default_logger;
+  }
+  FlushOld(detail::LoggerAccess::Reset(target, logger));
+}
+
+Logger LoggerRegistry::Default() {
+  RegistryState& state = State();
+  Logger result;
+  std::shared_ptr<LogBackend> old;
+  {
+    std::lock_guard<std::mutex> lock(state.mutex);
+    if (!state.default_initialized && !state.shutdown) {
+      state.default_initialized = true;
+      Logger created = CreateDefaultLogger(Config{});
+      old = detail::LoggerAccess::Reset(state.default_logger, created);
+    }
+    result = state.default_logger;
+  }
+  FlushOld(old);
+  return result;
+}
+
+void LoggerRegistry::FlushAll() {
+  RegistryState& state = State();
+  std::vector<Logger> snapshot;
+  {
+    std::lock_guard<std::mutex> lock(state.mutex);
+    snapshot.reserve(state.loggers.size() + 1);
+    snapshot.push_back(state.default_logger);
+    for (const auto& entry : state.loggers) {
+      snapshot.push_back(entry.second);
+    }
+  }
+  for (const Logger& logger : snapshot) logger.Flush();
+}
+
+void LoggerRegistry::Shutdown() {
+  RegistryState& state = State();
+  std::vector<Logger> snapshot;
+  {
+    std::lock_guard<std::mutex> lock(state.mutex);
+    state.shutdown = true;
+    state.default_initialized = true;
+    snapshot.reserve(state.loggers.size() + 1);
+    snapshot.push_back(state.default_logger);
+    for (const auto& entry : state.loggers) {
+      snapshot.push_back(entry.second);
+    }
+    state.loggers.clear();
+  }
+  for (Logger& logger : snapshot) logger.Shutdown();
+}
+
+}  // namespace mgkl::logkit

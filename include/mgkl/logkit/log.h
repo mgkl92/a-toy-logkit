@@ -1,12 +1,14 @@
 #ifndef MGKL_LOGKIT_LOG_H_
 #define MGKL_LOGKIT_LOG_H_
 
-#include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <format>
 #include <memory>
+#include <optional>
 #include <string>
-#include <thread>
+#include <string_view>
+#include <unordered_map>
 #include <utility>
 
 namespace mgkl::logkit {
@@ -47,57 +49,66 @@ struct SourceLocation {
   const char* function = "";
 };
 
-struct LogRecord {
+struct Config {
   Level level = Level::kInfo;
-  std::chrono::system_clock::time_point timestamp;
-  SourceLocation location;
-  std::thread::id thread_id;
-  std::string message;
+  bool console = true;
+  bool color = false;
+  std::optional<std::filesystem::path> file;
+  std::unordered_map<std::string, std::string> options;
 };
 
-// Backend SPI. Implementations must be thread-safe and must not retain
-// references to the record after Write() returns.
-class LogBackend {
- public:
-  virtual ~LogBackend() = default;
+namespace detail {
+struct LoggerAccess;
+}  // namespace detail
 
-  virtual void Write(const LogRecord& record) = 0;
-  virtual void Flush() = 0;
-};
-
-// Copyable handle to a logging channel. A default-constructed Logger is a
-// disabled no-op and safe to embed in library classes.
+// Copyable handle to a logging channel. Copies share mutable state, so
+// switching the backend through LoggerRegistry updates every existing handle.
+// A default-constructed Logger is a disabled no-op and safe to embed in
+// library classes.
 class Logger {
  public:
   Logger();
-  Logger(Level level, std::shared_ptr<LogBackend> backend);
 
-  bool ShouldLog(Level level) const noexcept;
-  void SetLevel(Level level) noexcept;
-  Level GetLevel() const noexcept;
+  bool ShouldLog(Level level) const;
+  void SetLevel(Level level);
+  Level GetLevel() const;
   void Flush() const;
+  void Shutdown();
+  explicit operator bool() const;
 
   template <class... Args>
   void Log(Level level, SourceLocation location,
            std::format_string<Args...> fmt, Args&&... args) const {
     if (!ShouldLog(level)) return;
-    LogRecord record;
-    record.level = level;
-    record.timestamp = std::chrono::system_clock::now();
-    record.location = location;
-    record.thread_id = std::this_thread::get_id();
-    record.message = std::format(fmt, std::forward<Args>(args)...);
-    Emit(std::move(record));
+    Emit(level, location, std::format(fmt, std::forward<Args>(args)...));
   }
 
-  explicit operator bool() const noexcept { return state_ != nullptr; }
+  template <class... Args>
+  void Log(Level level, std::format_string<Args...> fmt,
+           Args&&... args) const {
+    Log(level, SourceLocation{}, fmt, std::forward<Args>(args)...);
+  }
 
  private:
+  friend struct detail::LoggerAccess;
+
   struct State;
 
-  void Emit(LogRecord record) const;
+  void Emit(Level level, SourceLocation location, std::string message) const;
 
   std::shared_ptr<State> state_;
+};
+
+// Process-wide named logger handles and default logger. Re-registering an
+// existing name switches the shared state in place so existing handles follow.
+class LoggerRegistry {
+ public:
+  static void Register(std::string name, Logger logger);
+  static Logger Get(std::string_view name);
+  static void SetDefault(Logger logger);
+  static Logger Default();
+  static void FlushAll();
+  static void Shutdown();
 };
 
 }  // namespace mgkl::logkit
