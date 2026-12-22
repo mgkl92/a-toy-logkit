@@ -63,7 +63,7 @@ std::string FormatLine(const LogRecord& record, bool color) {
   std::strftime(time_buf, sizeof(time_buf), "%Y-%m-%d %H:%M:%S", &local_tm);
 
   const std::string_view time_text(time_buf);
-  const std::string_view level_text = ToString(record.level);
+  const std::string_view level_text = LevelToStr(record.level);
   const char* file = BaseName(record.location.file);
 
   if (!color) {

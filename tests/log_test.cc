@@ -26,7 +26,7 @@ using mgkl::logkit::LogRecord;
 using mgkl::logkit::SetDefaultLogger;
 using mgkl::logkit::SourceLocation;
 using mgkl::logkit::StreamBackend;
-using mgkl::logkit::ToString;
+using mgkl::logkit::LevelToStr;
 
 struct TestState {
   int checks = 0;
@@ -82,10 +82,11 @@ int NextValue(int* counter) {
   return *counter;
 }
 
-void TestLevelToString() {
-  MGKL_LOGKIT_TEST_CHECK(std::string_view(ToString(Level::kInfo)) == "INFO");
-  MGKL_LOGKIT_TEST_CHECK(
-      std::string_view(ToString(Level::kCritical)) == "CRITICAL");
+void TestLevelToStr() {
+  MGKL_LOGKIT_TEST_CHECK(std::string_view(LevelToStr(Level::kInfo)) ==
+                         "INFO");
+  MGKL_LOGKIT_TEST_CHECK(std::string_view(LevelToStr(Level::kCritical)) ==
+                         "CRITICAL");
 }
 
 void TestFilteringAndFields() {
@@ -274,7 +275,7 @@ void TestConcurrentLogging() {
 }  // namespace
 
 int main() {
-  TestLevelToString();
+  TestLevelToStr();
   TestFilteringAndFields();
   TestLazyEvaluation();
   TestNullLogger();

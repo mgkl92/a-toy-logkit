@@ -21,7 +21,7 @@ enum class Level : std::uint8_t {
   kOff,
 };
 
-constexpr const char* ToString(Level level) noexcept {
+constexpr const char* LevelToStr(Level level) noexcept {
   switch (level) {
     case Level::kTrace:
       return "TRACE";
