@@ -4,33 +4,16 @@
 #include <iterator>
 #include <memory>
 #include <mutex>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
-#include "internal/adapter_registry.h"
 #include "internal/backend.h"
-#include "internal/default_logger.h"
 
 namespace mgkl::logkit {
 namespace {
-
-struct AdapterState {
-  AdapterState() {
-    adapters.emplace("default", CreateDefaultLogger);
-  }
-
-  std::mutex mutex;
-  std::unordered_map<std::string, AdapterFactory> adapters;
-};
-
-AdapterState& Adapters() {
-  static AdapterState state;
-  return state;
-}
 
 struct RegistryState {
   std::mutex mutex;
@@ -50,34 +33,6 @@ void FlushOld(const std::shared_ptr<LogBackend>& backend) {
 }
 
 }  // namespace
-
-namespace detail {
-
-void RegisterAdapterFactory(std::string name, AdapterFactory factory) {
-  if (!factory) return;
-  AdapterState& state = Adapters();
-  std::lock_guard<std::mutex> lock(state.mutex);
-  state.adapters[std::move(name)] = std::move(factory);
-}
-
-std::optional<Logger> CreateAdapterLogger(const Config& config) {
-  AdapterFactory factory;
-  {
-    AdapterState& state = Adapters();
-    std::lock_guard<std::mutex> lock(state.mutex);
-    auto it = state.adapters.find(config.adapter);
-    if (it == state.adapters.end()) return std::nullopt;
-    factory = it->second;
-  }
-  return factory(config);
-}
-
-}  // namespace detail
-
-void LoggerRegistry::RegisterAdapter(std::string name,
-                                     AdapterFactory factory) {
-  detail::RegisterAdapterFactory(std::move(name), std::move(factory));
-}
 
 void LoggerRegistry::Register(std::string name, Logger logger) {
   RegistryState& state = State();

@@ -51,7 +51,7 @@ std::mutex& GlogMutex() {
   return mutex;
 }
 
-Logger CreateGlogLogger(const Config& config) {
+Logger CreateGlogLogger(const GlogConfig& config) {
   if (!config.console && !config.file.has_value()) {
     return detail::LoggerAccess::Make(config.level, nullptr);
   }
@@ -59,11 +59,8 @@ Logger CreateGlogLogger(const Config& config) {
   InitGlogOnce();
   std::lock_guard<std::mutex> lock(GlogMutex());
 
-  std::string log_dir;
-  const auto dir_it = config.options.find("log_dir");
-  if (dir_it != config.options.end()) {
-    log_dir = dir_it->second;
-  } else if (config.file.has_value()) {
+  std::string log_dir = config.log_dir;
+  if (log_dir.empty() && config.file.has_value()) {
     log_dir = config.file->parent_path().string();
   }
   if (!log_dir.empty()) FLAGS_log_dir = log_dir;
@@ -89,8 +86,8 @@ Logger CreateGlogLogger(const Config& config) {
 
 }  // namespace
 
-void RegisterGlogAdapter() {
-  LoggerRegistry::RegisterAdapter("glog", CreateGlogLogger);
+Logger GlogConfig::CreateLogger() const {
+  return CreateGlogLogger(*this);
 }
 
 }  // namespace mgkl::logkit

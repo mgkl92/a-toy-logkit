@@ -3,12 +3,10 @@
 #include <chrono>
 #include <memory>
 #include <mutex>
-#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
 
-#include "internal/adapter_registry.h"
 #include "internal/backend.h"
 
 namespace mgkl::logkit {
@@ -21,13 +19,12 @@ struct Logger::State {
 
 Logger::Logger() : state_(std::make_shared<State>()) {}
 
-bool Logger::Init(const Config& config) {
-  std::optional<Logger> created = detail::CreateAdapterLogger(config);
-  if (!created.has_value()) return false;
+bool Logger::Install(Logger created) {
+  const bool enabled = static_cast<bool>(created);
   std::shared_ptr<LogBackend> old =
-      detail::LoggerAccess::Reset(*this, *created);
+      detail::LoggerAccess::Reset(*this, created);
   if (old) old->Flush();
-  return true;
+  return enabled;
 }
 
 bool Logger::ShouldLog(Level level) const {

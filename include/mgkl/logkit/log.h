@@ -4,13 +4,11 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
-#include <functional>
 #include <memory>
 #include <optional>
 #include <source_location>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <utility>
 
 namespace mgkl::logkit {
@@ -45,13 +43,16 @@ constexpr const char* LevelToStr(Level level) noexcept {
   return "UNKNOWN";
 }
 
+class Logger;
+
+// Configuration for the built-in default backend.
 struct Config {
-  std::string adapter = "default";
   Level level = Level::kInfo;
   bool console = true;
   bool color = false;
   std::optional<std::filesystem::path> file;
-  std::unordered_map<std::string, std::string> options;
+
+  Logger CreateLogger() const;
 };
 
 namespace detail {
@@ -65,9 +66,12 @@ class Logger {
  public:
   Logger();
 
-  // Initialize or reinitialize this handle in place using the adapter named
-  // by config.adapter. Returns false when the adapter is not registered.
-  bool Init(const Config& config);
+  // Initialize or reinitialize this handle in place. The config type owns
+  // backend-specific initialization and provides CreateLogger().
+  template <class ConfigT>
+  bool Init(const ConfigT& config) {
+    return Install(config.CreateLogger());
+  }
 
   bool ShouldLog(Level level) const;
   void SetLevel(Level level);
@@ -97,20 +101,18 @@ class Logger {
 
   struct State;
 
+  bool Install(Logger created);
+
   void Emit(Level level, const char* file, std::uint32_t line,
             const char* function, std::string message) const;
 
   std::shared_ptr<State> state_;
 };
 
-using AdapterFactory = std::function<Logger(const Config&)>;
-
-// Process-wide named logger handles, adapter factories, and default logger.
-// Re-registering an existing name switches the shared state in place so
-// existing handles follow.
+// Process-wide named logger handles and default logger. Re-registering an
+// existing name switches the shared state in place so existing handles follow.
 class LoggerRegistry {
  public:
-  static void RegisterAdapter(std::string name, AdapterFactory factory);
   static void Register(std::string name, Logger logger);
   static Logger Get(std::string_view name);
   static void SetDefault(Logger logger);

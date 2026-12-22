@@ -1,12 +1,7 @@
 #include "mgkl/logkit/adapter/spdlog.h"
 
-#include <charconv>
-#include <cstddef>
 #include <memory>
-#include <optional>
 #include <string>
-#include <string_view>
-#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -39,16 +34,6 @@ spdlog::level::level_enum ToSpdlogLevel(Level level) {
       return spdlog::level::off;
   }
   return spdlog::level::info;
-}
-
-std::optional<std::size_t> ParsePositiveSize(std::string_view text) {
-  if (text.empty()) return std::nullopt;
-  std::size_t value = 0;
-  const char* begin = text.data();
-  const char* end = begin + text.size();
-  const auto [ptr, ec] = std::from_chars(begin, end, value);
-  if (ec != std::errc() || ptr != end || value == 0) return std::nullopt;
-  return value;
 }
 
 class SpdlogBackend final : public LogBackend {
@@ -92,7 +77,7 @@ class SpdlogBackend final : public LogBackend {
   std::shared_ptr<spdlog::logger> logger_;
 };
 
-Logger CreateSpdlogLoggerImpl(const Config& config) {
+Logger CreateSpdlogLogger(const SpdlogConfig& config) {
   if (!config.console && !config.file.has_value()) {
     return detail::LoggerAccess::Make(config.level, nullptr);
   }
@@ -109,29 +94,18 @@ Logger CreateSpdlogLoggerImpl(const Config& config) {
 
   if (config.file.has_value()) {
     const std::string filename = config.file->string();
-    const auto max_files_it = config.options.find("max_files");
-    const auto max_size_it = config.options.find("max_file_size");
-    std::optional<std::size_t> max_files;
-    std::optional<std::size_t> max_size;
-    if (max_files_it != config.options.end()) {
-      max_files = ParsePositiveSize(max_files_it->second);
-    }
-    if (max_size_it != config.options.end()) {
-      max_size = ParsePositiveSize(max_size_it->second);
-    }
-    if (max_files.has_value() && max_size.has_value()) {
+    if (config.max_files > 0 && config.max_file_size > 0) {
       sinks.push_back(
           std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
-              filename, *max_size, *max_files));
+              filename, config.max_file_size, config.max_files));
     } else {
       sinks.push_back(
           std::make_shared<spdlog::sinks::basic_file_sink_mt>(filename));
     }
   }
 
-  const auto pattern_it = config.options.find("pattern");
-  if (pattern_it != config.options.end() && !pattern_it->second.empty()) {
-    for (const auto& sink : sinks) sink->set_pattern(pattern_it->second);
+  if (!config.pattern.empty()) {
+    for (const auto& sink : sinks) sink->set_pattern(config.pattern);
   }
 
   auto logger = std::make_shared<spdlog::logger>(
@@ -142,23 +116,19 @@ Logger CreateSpdlogLoggerImpl(const Config& config) {
       config.level, std::make_shared<SpdlogBackend>(std::move(logger)));
 }
 
-Logger CreateSpdlogLogger(const Config& config) {
+}  // namespace
+
+Logger SpdlogConfig::CreateLogger() const {
 #if defined(__cpp_exceptions) || defined(__EXCEPTIONS) || \
     defined(_CPPUNWIND)
   try {
-    return CreateSpdlogLoggerImpl(config);
+    return CreateSpdlogLogger(*this);
   } catch (...) {
-    return detail::LoggerAccess::Make(config.level, nullptr);
+    return detail::LoggerAccess::Make(level, nullptr);
   }
 #else
-  return CreateSpdlogLoggerImpl(config);
+  return CreateSpdlogLogger(*this);
 #endif
-}
-
-}  // namespace
-
-void RegisterSpdlogAdapter() {
-  LoggerRegistry::RegisterAdapter("spdlog", CreateSpdlogLogger);
 }
 
 }  // namespace mgkl::logkit

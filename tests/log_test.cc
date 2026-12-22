@@ -246,41 +246,49 @@ void TestDefaultLoggerWithFile() {
   Config empty_config;
   empty_config.console = false;
   Logger disabled;
-  MGKL_LOGKIT_TEST_CHECK(disabled.Init(empty_config));
+  MGKL_LOGKIT_TEST_CHECK(!disabled.Init(empty_config));
   MGKL_LOGKIT_TEST_CHECK(!disabled);
   MGKL_LOGKIT_TEST_CHECK(!disabled.ShouldLog(Level::kError));
 }
 
-void TestLoggerInitWithAdapter() {
+struct TestConfig {
+  Level level = Level::kInfo;
+  std::shared_ptr<RecordingBackend> backend;
+
+  Logger CreateLogger() const {
+    return LoggerAccess::Make(level, backend);
+  }
+};
+
+void TestLoggerInitWithConfig() {
   auto first_backend = std::make_shared<RecordingBackend>();
   auto second_backend = std::make_shared<RecordingBackend>();
-  LoggerRegistry::RegisterAdapter(
-      "recording_one", [first_backend](const Config& config) {
-        return LoggerAccess::Make(config.level, first_backend);
-      });
-  LoggerRegistry::RegisterAdapter(
-      "recording_two", [second_backend](const Config& config) {
-        return LoggerAccess::Make(config.level, second_backend);
-      });
 
-  Config config;
-  config.adapter = "recording_one";
-  config.level = Level::kDebug;
+  TestConfig first_config;
+  first_config.level = Level::kDebug;
+  first_config.backend = first_backend;
+  TestConfig second_config;
+  second_config.level = Level::kDebug;
+  second_config.backend = second_backend;
+
   Logger logger;
-  MGKL_LOGKIT_TEST_CHECK(logger.Init(config));
-  MGKL_LOGKIT_TEST_CHECK(static_cast<bool>(logger));
-
+  MGKL_LOGKIT_TEST_CHECK(logger.Init(first_config));
   Logger copy = logger;
   MGKL_LOGKIT_DEBUG_TO(copy, "one");
 
-  config.adapter = "recording_two";
-  MGKL_LOGKIT_TEST_CHECK(logger.Init(config));
+  MGKL_LOGKIT_TEST_CHECK(logger.Init(second_config));
   MGKL_LOGKIT_DEBUG_TO(copy, "two");
 
+  LoggerRegistry::Register("init_app", logger);
+  Logger registry_handle = LoggerRegistry::Get("init_app");
+  MGKL_LOGKIT_TEST_CHECK(registry_handle.Init(first_config));
+  MGKL_LOGKIT_DEBUG_TO(logger, "three");
+
   const std::vector<std::string> first_messages = first_backend->Messages();
-  MGKL_LOGKIT_TEST_CHECK(first_messages.size() == 1);
-  if (first_messages.size() == 1) {
+  MGKL_LOGKIT_TEST_CHECK(first_messages.size() == 2);
+  if (first_messages.size() == 2) {
     MGKL_LOGKIT_TEST_CHECK(first_messages[0] == "one");
+    MGKL_LOGKIT_TEST_CHECK(first_messages[1] == "three");
   }
   const std::vector<std::string> second_messages = second_backend->Messages();
   MGKL_LOGKIT_TEST_CHECK(second_messages.size() == 1);
@@ -288,18 +296,10 @@ void TestLoggerInitWithAdapter() {
     MGKL_LOGKIT_TEST_CHECK(second_messages[0] == "two");
   }
 
-  Config missing;
-  missing.adapter = "missing";
-  MGKL_LOGKIT_TEST_CHECK(!logger.Init(missing));
-  MGKL_LOGKIT_DEBUG_TO(copy, "three");
-  MGKL_LOGKIT_TEST_CHECK(second_backend->Messages().size() == 2);
-
-  LoggerRegistry::Register("init_app", logger);
-  Logger registry_handle = LoggerRegistry::Get("init_app");
-  config.adapter = "recording_one";
-  MGKL_LOGKIT_TEST_CHECK(registry_handle.Init(config));
-  MGKL_LOGKIT_DEBUG_TO(logger, "four");
-  MGKL_LOGKIT_TEST_CHECK(first_backend->Messages().size() == 2);
+  TestConfig disabled_config;
+  Logger disabled;
+  MGKL_LOGKIT_TEST_CHECK(!disabled.Init(disabled_config));
+  MGKL_LOGKIT_TEST_CHECK(!disabled);
 }
 
 void TestRegistryDefault() {
@@ -456,7 +456,7 @@ int main() {
   TestSetLevel();
   TestStreamBackend();
   TestDefaultLoggerWithFile();
-  TestLoggerInitWithAdapter();
+  TestLoggerInitWithConfig();
   TestRegistryDefault();
   TestRegistryNamedSwitch();
   TestRegistryGetMissing();

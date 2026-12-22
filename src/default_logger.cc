@@ -1,4 +1,4 @@
-#include "internal/default_logger.h"
+#include "mgkl/logkit/log.h"
 
 #include <chrono>
 #include <cstdio>
@@ -11,6 +11,9 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+
+#include "internal/backend.h"
+#include "internal/default_backends.h"
 
 #include "internal/backend.h"
 #include "internal/default_backends.h"
@@ -146,17 +149,17 @@ void FileBackend::Flush() {
   if (file_.is_open()) file_.flush();
 }
 
-Logger CreateDefaultLogger(const Config& config) {
+Logger Config::CreateLogger() const {
   std::vector<std::shared_ptr<LogBackend>> backends;
-  if (config.console) {
-    backends.push_back(std::make_shared<StreamBackend>(stderr, config.color));
+  if (console) {
+    backends.push_back(std::make_shared<StreamBackend>(stderr, color));
   }
-  if (config.file.has_value()) {
-    backends.push_back(std::make_shared<FileBackend>(*config.file));
+  if (file.has_value()) {
+    backends.push_back(std::make_shared<FileBackend>(*file));
   }
 
   if (backends.empty()) {
-    return detail::LoggerAccess::Make(config.level, nullptr);
+    return detail::LoggerAccess::Make(level, nullptr);
   }
   std::shared_ptr<LogBackend> backend;
   if (backends.size() == 1) {
@@ -164,7 +167,7 @@ Logger CreateDefaultLogger(const Config& config) {
   } else {
     backend = std::make_shared<CompositeBackend>(std::move(backends));
   }
-  return detail::LoggerAccess::Make(config.level, std::move(backend));
+  return detail::LoggerAccess::Make(level, std::move(backend));
 }
 
 }  // namespace mgkl::logkit
