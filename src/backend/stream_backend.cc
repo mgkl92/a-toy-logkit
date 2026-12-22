@@ -1,4 +1,4 @@
-#include "mgkl/logkit/stream_backend.h"
+#include "mgkl/logkit/backend/stream_backend.h"
 
 #if defined(_WIN32)
 #include <io.h>

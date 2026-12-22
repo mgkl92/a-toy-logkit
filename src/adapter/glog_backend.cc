@@ -1,4 +1,4 @@
-#include "mgkl/logkit/adapters/glog_backend.h"
+#include "mgkl/logkit/adapter/glog_backend.h"
 
 #include <glog/logging.h>
 

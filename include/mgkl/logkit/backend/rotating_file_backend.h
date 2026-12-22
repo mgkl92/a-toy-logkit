@@ -1,5 +1,5 @@
-#ifndef MGKL_LOGKIT_ROTATING_FILE_BACKEND_H_
-#define MGKL_LOGKIT_ROTATING_FILE_BACKEND_H_
+#ifndef MGKL_LOGKIT_BACKEND_ROTATING_FILE_BACKEND_H_
+#define MGKL_LOGKIT_BACKEND_ROTATING_FILE_BACKEND_H_
 
 #include <cstddef>
 #include <filesystem>
@@ -7,7 +7,7 @@
 #include <memory>
 #include <mutex>
 
-#include "mgkl/logkit/formatter.h"
+#include "mgkl/logkit/formatter/formatter.h"
 #include "mgkl/logkit/log_backend.h"
 
 namespace mgkl::logkit {
@@ -42,4 +42,4 @@ class RotatingFileBackend final : public LogBackend {
 
 }  // namespace mgkl::logkit
 
-#endif  // MGKL_LOGKIT_ROTATING_FILE_BACKEND_H_
+#endif  // MGKL_LOGKIT_BACKEND_ROTATING_FILE_BACKEND_H_

@@ -1,5 +1,5 @@
-#ifndef MGKL_LOGKIT_CALLBACK_BACKEND_H_
-#define MGKL_LOGKIT_CALLBACK_BACKEND_H_
+#ifndef MGKL_LOGKIT_BACKEND_CALLBACK_BACKEND_H_
+#define MGKL_LOGKIT_BACKEND_CALLBACK_BACKEND_H_
 
 #include <functional>
 #include <utility>
@@ -29,4 +29,4 @@ class CallbackBackend final : public LogBackend {
 
 }  // namespace mgkl::logkit
 
-#endif  // MGKL_LOGKIT_CALLBACK_BACKEND_H_
+#endif  // MGKL_LOGKIT_BACKEND_CALLBACK_BACKEND_H_

@@ -1,5 +1,5 @@
-#ifndef MGKL_LOGKIT_NULL_BACKEND_H_
-#define MGKL_LOGKIT_NULL_BACKEND_H_
+#ifndef MGKL_LOGKIT_BACKEND_NULL_BACKEND_H_
+#define MGKL_LOGKIT_BACKEND_NULL_BACKEND_H_
 
 #include "mgkl/logkit/log_backend.h"
 
@@ -14,4 +14,4 @@ class NullBackend final : public LogBackend {
 
 }  // namespace mgkl::logkit
 
-#endif  // MGKL_LOGKIT_NULL_BACKEND_H_
+#endif  // MGKL_LOGKIT_BACKEND_NULL_BACKEND_H_

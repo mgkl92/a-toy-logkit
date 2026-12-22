@@ -1,9 +1,9 @@
-#ifndef MGKL_LOGKIT_TEXT_FORMATTER_H_
-#define MGKL_LOGKIT_TEXT_FORMATTER_H_
+#ifndef MGKL_LOGKIT_FORMATTER_TEXT_FORMATTER_H_
+#define MGKL_LOGKIT_FORMATTER_TEXT_FORMATTER_H_
 
 #include <string>
 
-#include "mgkl/logkit/formatter.h"
+#include "mgkl/logkit/formatter/formatter.h"
 
 namespace mgkl::logkit {
 
@@ -21,4 +21,4 @@ class TextFormatter final : public Formatter {
 
 }  // namespace mgkl::logkit
 
-#endif  // MGKL_LOGKIT_TEXT_FORMATTER_H_
+#endif  // MGKL_LOGKIT_FORMATTER_TEXT_FORMATTER_H_

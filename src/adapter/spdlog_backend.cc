@@ -1,4 +1,4 @@
-#include "mgkl/logkit/adapters/spdlog_backend.h"
+#include "mgkl/logkit/adapter/spdlog_backend.h"
 
 #include <memory>
 #include <utility>

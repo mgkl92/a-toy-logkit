@@ -1,5 +1,5 @@
-#ifndef MGKL_LOGKIT_ASYNC_BACKEND_H_
-#define MGKL_LOGKIT_ASYNC_BACKEND_H_
+#ifndef MGKL_LOGKIT_BACKEND_ASYNC_BACKEND_H_
+#define MGKL_LOGKIT_BACKEND_ASYNC_BACKEND_H_
 
 #include <atomic>
 #include <condition_variable>
@@ -46,4 +46,4 @@ class AsyncBackend final : public LogBackend {
 
 }  // namespace mgkl::logkit
 
-#endif  // MGKL_LOGKIT_ASYNC_BACKEND_H_
+#endif  // MGKL_LOGKIT_BACKEND_ASYNC_BACKEND_H_

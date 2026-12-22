@@ -1,11 +1,11 @@
-#ifndef MGKL_LOGKIT_STREAM_BACKEND_H_
-#define MGKL_LOGKIT_STREAM_BACKEND_H_
+#ifndef MGKL_LOGKIT_BACKEND_STREAM_BACKEND_H_
+#define MGKL_LOGKIT_BACKEND_STREAM_BACKEND_H_
 
 #include <cstdio>
 #include <memory>
 #include <mutex>
 
-#include "mgkl/logkit/formatter.h"
+#include "mgkl/logkit/formatter/formatter.h"
 #include "mgkl/logkit/log_backend.h"
 
 namespace mgkl::logkit {
@@ -29,4 +29,4 @@ bool IsTty(FILE* stream) noexcept;
 
 }  // namespace mgkl::logkit
 
-#endif  // MGKL_LOGKIT_STREAM_BACKEND_H_
+#endif  // MGKL_LOGKIT_BACKEND_STREAM_BACKEND_H_

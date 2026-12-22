@@ -112,10 +112,10 @@ class MyBackend final : public mgkl::logkit::LogBackend {
 
 Provided adapters:
 
-- `include/mgkl/logkit/adapters/spdlog_backend.h`: wraps a
+- `include/mgkl/logkit/adapter/spdlog_backend.h`: wraps a
   `std::shared_ptr<spdlog::logger>` and forwards level, `source_loc`, and
   message; spdlog owns sinks, pattern, and rotation.
-- `include/mgkl/logkit/adapters/glog_backend.h`: maps records to
+- `include/mgkl/logkit/adapter/glog_backend.h`: maps records to
   `google::LogMessage`.
 
 Adapters are optional and disabled by default:
@@ -148,11 +148,17 @@ ctest --test-dir build --output-on-failure
 ## Layout
 
 ```
-include/mgkl/logkit/   public headers
-src/                   core implementation
-src/adapters/          optional third-party adapters
-tests/                 unit tests
-examples/              usage example
+include/mgkl/logkit/           public facade headers
+include/mgkl/logkit/backend/   built-in backend headers
+include/mgkl/logkit/formatter/ formatter headers
+include/mgkl/logkit/adapter/   optional third-party adapters
+include/mgkl/logkit/testing/   test helper backend
+src/                           logger, manager, and default logger factory
+src/backend/                   built-in backend implementations
+src/formatter/                 formatter implementations
+src/adapter/                   optional adapter implementations
+tests/                         unit and concurrency tests
+examples/                      usage example
 ```
 
 ## Limitations

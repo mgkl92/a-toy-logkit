@@ -1,5 +1,5 @@
-#ifndef MGKL_LOGKIT_FANOUT_BACKEND_H_
-#define MGKL_LOGKIT_FANOUT_BACKEND_H_
+#ifndef MGKL_LOGKIT_BACKEND_FANOUT_BACKEND_H_
+#define MGKL_LOGKIT_BACKEND_FANOUT_BACKEND_H_
 
 #include <memory>
 #include <utility>
@@ -34,4 +34,4 @@ class FanoutBackend final : public LogBackend {
 
 }  // namespace mgkl::logkit
 
-#endif  // MGKL_LOGKIT_FANOUT_BACKEND_H_
+#endif  // MGKL_LOGKIT_BACKEND_FANOUT_BACKEND_H_

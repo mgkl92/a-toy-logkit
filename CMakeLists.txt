@@ -8,13 +8,13 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(Threads REQUIRED)
 
 add_library(mgkl_logkit STATIC
-  src/async_backend.cc
+  src/backend/async_backend.cc
+  src/backend/rotating_file_backend.cc
+  src/backend/stream_backend.cc
   src/default_logger.cc
+  src/formatter/text_formatter.cc
   src/log_manager.cc
   src/logger.cc
-  src/rotating_file_backend.cc
-  src/stream_backend.cc
-  src/text_formatter.cc
 )
 add_library(mgkl::logkit ALIAS mgkl_logkit)
 target_include_directories(mgkl_logkit PUBLIC
@@ -37,7 +37,7 @@ option(MGKL_LOGKIT_WITH_GLOG "Build the optional glog adapter" OFF)
 
 if(MGKL_LOGKIT_WITH_SPDLOG)
   find_package(spdlog CONFIG REQUIRED)
-  add_library(mgkl_logkit_spdlog STATIC src/adapters/spdlog_backend.cc)
+  add_library(mgkl_logkit_spdlog STATIC src/adapter/spdlog_backend.cc)
   add_library(mgkl::logkit_spdlog ALIAS mgkl_logkit_spdlog)
   target_link_libraries(mgkl_logkit_spdlog PUBLIC mgkl_logkit spdlog::spdlog)
   target_include_directories(mgkl_logkit_spdlog PUBLIC
@@ -47,7 +47,7 @@ endif()
 
 if(MGKL_LOGKIT_WITH_GLOG)
   find_package(glog CONFIG REQUIRED)
-  add_library(mgkl_logkit_glog STATIC src/adapters/glog_backend.cc)
+  add_library(mgkl_logkit_glog STATIC src/adapter/glog_backend.cc)
   add_library(mgkl::logkit_glog ALIAS mgkl_logkit_glog)
   target_link_libraries(mgkl_logkit_glog PUBLIC mgkl_logkit glog::glog)
   target_include_directories(mgkl_logkit_glog PUBLIC

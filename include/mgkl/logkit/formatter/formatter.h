@@ -1,5 +1,5 @@
-#ifndef MGKL_LOGKIT_FORMATTER_H_
-#define MGKL_LOGKIT_FORMATTER_H_
+#ifndef MGKL_LOGKIT_FORMATTER_FORMATTER_H_
+#define MGKL_LOGKIT_FORMATTER_FORMATTER_H_
 
 #include <string>
 
@@ -17,4 +17,4 @@ class Formatter {
 
 }  // namespace mgkl::logkit
 
-#endif  // MGKL_LOGKIT_FORMATTER_H_
+#endif  // MGKL_LOGKIT_FORMATTER_FORMATTER_H_

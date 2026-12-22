@@ -5,12 +5,12 @@
 #include <utility>
 #include <vector>
 
-#include "mgkl/logkit/async_backend.h"
-#include "mgkl/logkit/fanout_backend.h"
-#include "mgkl/logkit/null_backend.h"
-#include "mgkl/logkit/rotating_file_backend.h"
-#include "mgkl/logkit/stream_backend.h"
-#include "mgkl/logkit/text_formatter.h"
+#include "mgkl/logkit/backend/async_backend.h"
+#include "mgkl/logkit/backend/fanout_backend.h"
+#include "mgkl/logkit/backend/null_backend.h"
+#include "mgkl/logkit/backend/rotating_file_backend.h"
+#include "mgkl/logkit/backend/stream_backend.h"
+#include "mgkl/logkit/formatter/text_formatter.h"
 
 namespace mgkl::logkit {
 namespace {

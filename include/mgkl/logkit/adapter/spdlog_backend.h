@@ -1,5 +1,5 @@
-#ifndef MGKL_LOGKIT_ADAPTERS_SPDLOG_BACKEND_H_
-#define MGKL_LOGKIT_ADAPTERS_SPDLOG_BACKEND_H_
+#ifndef MGKL_LOGKIT_ADAPTER_SPDLOG_BACKEND_H_
+#define MGKL_LOGKIT_ADAPTER_SPDLOG_BACKEND_H_
 
 #include <memory>
 
@@ -26,4 +26,4 @@ class SpdlogBackend final : public LogBackend {
 
 }  // namespace mgkl::logkit
 
-#endif  // MGKL_LOGKIT_ADAPTERS_SPDLOG_BACKEND_H_
+#endif  // MGKL_LOGKIT_ADAPTER_SPDLOG_BACKEND_H_
