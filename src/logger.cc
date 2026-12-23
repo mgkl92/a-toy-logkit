@@ -1,102 +1,92 @@
-#include "mgkl/logkit/logger.h"
-
-#include <chrono>
+#include <atomic>
+#include <cstdlib>
 #include <memory>
-#include <mutex>
-#include <string>
-#include <thread>
 #include <utility>
 
 #include "internal/backend.h"
+#include "mgkl/logkit/logkit.h"
 
 namespace mgkl::logkit {
+namespace {
 
-struct Logger::State {
-  std::mutex mutex;
-  Level level = Level::kOff;
-  std::shared_ptr<LoggerBackend> backend;
+struct ModuleState {
+  std::atomic<Level> level{Level::kOff};
+  std::unique_ptr<LoggerBackend> backend;
 };
-Logger::Logger() : state_(std::make_shared<State>()) {}
 
-bool Logger::ShouldLog(Level level) const {
-  if (!state_) return false;
-  std::lock_guard<std::mutex> lock(state_->mutex);
-  if (!state_->backend) return false;
-  if (level == Level::kOff) return false;
-  return level >= state_->level;
+ModuleState& State() {
+  static ModuleState* state = [] {
+    auto* created = new ModuleState();
+    std::atexit([] { Logger::Shutdown(); });
+    return created;
+  }();
+  return *state;
 }
 
-void Logger::SetLevel(Level level) {
-  if (!state_) return;
-  std::lock_guard<std::mutex> lock(state_->mutex);
-  if (!state_->backend) return;
-  state_->level = level;
+bool ShouldLogUnlocked(Level level) noexcept {
+  ModuleState& state = State();
+  if (!state.backend || level == Level::kOff) return false;
+  const Level threshold = state.level.load(std::memory_order_acquire);
+  return threshold != Level::kOff && level >= threshold;
 }
 
-Level Logger::GetLevel() const {
-  if (!state_) return Level::kOff;
-  std::lock_guard<std::mutex> lock(state_->mutex);
-  if (!state_->backend) return Level::kOff;
-  return state_->level;
+void WriteUnlocked(Level level, const char* file, std::uint32_t line_number,
+                   const char* function_name, std::string message) {
+  if (!ShouldLogUnlocked(level)) return;
+
+  ModuleState& state = State();
+  state.backend->Write(level, file != nullptr ? file : "", line_number,
+                       function_name != nullptr ? function_name : "", message);
 }
 
-void Logger::Flush() const noexcept {
-  if (!state_) return;
-  std::shared_ptr<LoggerBackend> backend;
-  {
-    std::lock_guard<std::mutex> lock(state_->mutex);
-    backend = state_->backend;
+}  // namespace
+
+void Logger::Shutdown() noexcept {
+  ModuleState& state = State();
+  if (state.backend) {
+    state.backend->Flush();
+    state.backend.reset();
   }
-  if (backend) backend->Flush();
+  state.level.store(Level::kOff, std::memory_order_release);
 }
 
-void Logger::Close() noexcept {
-  if (!state_) return;
-  std::shared_ptr<LoggerBackend> old;
-  {
-    std::lock_guard<std::mutex> lock(state_->mutex);
-    old = std::move(state_->backend);
-    state_->level = Level::kOff;
-  }
-  if (old) old->Flush();
+bool Logger::IsEnabled() noexcept { return State().backend != nullptr; }
+
+bool Logger::ShouldLog(Level level) noexcept {
+  return ShouldLogUnlocked(level);
 }
 
-Logger::operator bool() const noexcept {
-  if (!state_) return false;
-  std::lock_guard<std::mutex> lock(state_->mutex);
-  return state_->backend != nullptr;
+void Logger::SetLevel(Level level) noexcept {
+  ModuleState& state = State();
+  if (state.backend) state.level.store(level, std::memory_order_release);
 }
 
-void Logger::Dispatch(Level level, const char* file, std::uint32_t line,
-                      const char* function, std::string message) const {
-  if (!state_) return;
-  std::shared_ptr<LoggerBackend> backend;
-  {
-    std::lock_guard<std::mutex> lock(state_->mutex);
-    if (!state_->backend || level == Level::kOff || level < state_->level) {
-      return;
-    }
-    backend = state_->backend;
-  }
+Level Logger::GetLevel() noexcept {
+  ModuleState& state = State();
+  if (!state.backend) return Level::kOff;
+  return state.level.load(std::memory_order_acquire);
+}
 
-  LogRecord record;
-  record.level = level;
-  record.timestamp = std::chrono::system_clock::now();
-  record.location.file = file != nullptr ? file : "";
-  record.location.line = line;
-  record.location.function = function != nullptr ? function : "";
-  record.thread_id = std::this_thread::get_id();
-  record.message = std::move(message);
-  backend->Write(record);
+void Logger::Flush() noexcept {
+  ModuleState& state = State();
+  if (state.backend) state.backend->Flush();
 }
 
 namespace detail {
 
-Logger LoggerAccess::Make(Level level, std::shared_ptr<LoggerBackend> backend) {
-  Logger logger;
-  logger.state_->level = level;
-  logger.state_->backend = std::move(backend);
-  return logger;
+bool InstallLogger(Level level,
+                   std::unique_ptr<LoggerBackend> backend) noexcept {
+  if (!backend) return false;
+  ModuleState& state = State();
+  if (state.backend) state.backend->Flush();
+  state.backend = std::move(backend);
+  state.level.store(level, std::memory_order_release);
+  return true;
+}
+
+void Dispatch(Level level, const char* file, std::uint32_t line_number,
+              const char* function_name, std::string message) {
+  WriteUnlocked(level, file, line_number, function_name, std::move(message));
 }
 
 }  // namespace detail

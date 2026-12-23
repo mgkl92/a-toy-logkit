@@ -5,7 +5,6 @@
 #include <iostream>
 #include <iterator>
 #include <string>
-#include <string_view>
 
 #include "mgkl/logkit/logkit.h"
 
@@ -26,7 +25,7 @@ int failures = 0;
 
 using mgkl::logkit::DefaultConfig;
 using mgkl::logkit::Level;
-using mgkl::logkit::LoggerFactory;
+using mgkl::logkit::Logger;
 
 void TestFileBackend() {
   const std::filesystem::path dir =
@@ -36,18 +35,21 @@ void TestFileBackend() {
   std::filesystem::create_directories(dir, error);
   const std::filesystem::path path = dir / "app.log";
 
-  {
-    DefaultConfig config;
-    config.level = Level::kDebug;
-    config.console = false;
-    config.file = path;
-    auto logger = LoggerFactory<DefaultConfig>::Create(config);
-    MGKL_LOGKIT_TEST_CHECK(logger.has_value());
-    if (logger) {
-      LOG_DEBUG(*logger, "file message {}", 42);
-      logger->Close();
-    }
-  }
+  Logger::Shutdown();
+  DefaultConfig cfg;
+  cfg.level = Level::kDebug;
+  cfg.console = false;
+  cfg.file = path;
+  MGKL_LOGKIT_TEST_CHECK(Logger::Init(cfg));
+
+  LOG_DEBUG("file message {}", 42);
+  Logger::Flush();
+
+  DefaultConfig invalid;
+  invalid.console = false;
+  MGKL_LOGKIT_TEST_CHECK(!Logger::Init(invalid));
+  LOG_DEBUG("still active {}", 43);
+  Logger::Shutdown();
 
   std::string content;
   {
@@ -57,14 +59,16 @@ void TestFileBackend() {
   }
   MGKL_LOGKIT_TEST_CHECK(content.find("[DEBUG]") != std::string::npos);
   MGKL_LOGKIT_TEST_CHECK(content.find("file message 42") != std::string::npos);
+  MGKL_LOGKIT_TEST_CHECK(content.find("still active 43") != std::string::npos);
   std::filesystem::remove_all(dir, error);
 }
 
 void TestInvalidConfig() {
-  DefaultConfig config;
-  config.console = false;
-  auto logger = LoggerFactory<DefaultConfig>::Create(config);
-  MGKL_LOGKIT_TEST_CHECK(!logger.has_value());
+  Logger::Shutdown();
+  DefaultConfig cfg;
+  cfg.console = false;
+  MGKL_LOGKIT_TEST_CHECK(!Logger::Init(cfg));
+  MGKL_LOGKIT_TEST_CHECK(!Logger::ShouldLog(Level::kError));
 }
 
 }  // namespace
@@ -72,6 +76,7 @@ void TestInvalidConfig() {
 int main() {
   TestFileBackend();
   TestInvalidConfig();
+  Logger::Shutdown();
 
   std::cout << checks << " checks, " << failures << " failures\n";
   return failures == 0 ? 0 : 1;

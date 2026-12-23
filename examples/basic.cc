@@ -2,19 +2,17 @@
 #include "mgkl/logkit/logkit.h"
 
 int main() {
-  mgkl::logkit::DefaultConfig config;
-  config.level = mgkl::logkit::Level::kDebug;
-  config.file = "mgkl_logkit_example.log";
+  mgkl::logkit::DefaultConfig cfg;
+  cfg.level = mgkl::logkit::Level::kDebug;
+  cfg.file = "mgkl_logkit_example.log";
 
-  auto logger =
-      mgkl::logkit::LoggerFactory<mgkl::logkit::DefaultConfig>::Create(config);
-  if (!logger) return 1;
+  if (!mgkl::logkit::Logger::Init(cfg)) return 1;
 
-  LOG_INFO(*logger, "server started on port {}", 8080);
-  LOG_DEBUG(*logger, "connected: {}", "127.0.0.1");
-  LOG_WARN(*logger, "slow request: {} ms", 120);
+  LOG_INFO("server started on port {}", 8080);
+  LOG_DEBUG("connected: {}", "127.0.0.1");
+  LOG_WARN("slow request: {} ms", 120);
 
-  logger->Flush();
-  logger->Close();
+  mgkl::logkit::Logger::Flush();
+  mgkl::logkit::Logger::Shutdown();
   return 0;
 }

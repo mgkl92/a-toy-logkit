@@ -7,7 +7,6 @@
 #include <spdlog/spdlog.h>
 
 #include <memory>
-#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -42,18 +41,18 @@ class SpdlogBackend final : public LoggerBackend {
   explicit SpdlogBackend(std::shared_ptr<spdlog::logger> logger)
       : logger_(std::move(logger)) {}
 
-  void Write(const LogRecord& record) override {
+  void Write(Level level, const char* file, std::uint32_t line_number,
+             const char* function_name, const std::string& message) override {
     if (!logger_) return;
-    const spdlog::source_loc location(record.location.file,
-                                      static_cast<int>(record.location.line),
-                                      record.location.function);
+    const spdlog::source_loc location(file, static_cast<int>(line_number),
+                                      function_name);
 #if defined(__cpp_exceptions) || defined(__EXCEPTIONS) || defined(_CPPUNWIND)
     try {
-      logger_->log(location, ToSpdlogLevel(record.level), "{}", record.message);
+      logger_->log(location, ToSpdlogLevel(level), "{}", message);
     } catch (...) {
     }
 #else
-    logger_->log(location, ToSpdlogLevel(record.level), "{}", record.message);
+    logger_->log(location, ToSpdlogLevel(level), "{}", message);
 #endif
   }
 
@@ -73,55 +72,52 @@ class SpdlogBackend final : public LoggerBackend {
   std::shared_ptr<spdlog::logger> logger_;
 };
 
-std::optional<Logger> CreateSpdlogLogger(const SpdlogConfig& config) {
-  if (!config.console && !config.file.has_value()) {
-    return std::nullopt;
+std::unique_ptr<LoggerBackend> CreateSpdlogBackend(const SpdlogConfig& cfg) {
+  if (!cfg.console && !cfg.file.has_value()) {
+    return nullptr;
   }
 
   std::vector<spdlog::sink_ptr> sinks;
-  if (config.console) {
-    if (config.color) {
+  if (cfg.console) {
+    if (cfg.color) {
       sinks.push_back(std::make_shared<spdlog::sinks::stderr_color_sink_mt>());
     } else {
       sinks.push_back(std::make_shared<spdlog::sinks::stderr_sink_mt>());
     }
   }
 
-  if (config.file.has_value()) {
-    const std::string filename = config.file->string();
-    if (config.max_files > 0 && config.max_file_size > 0) {
+  if (cfg.file.has_value()) {
+    const std::string filename = cfg.file->string();
+    if (cfg.max_files > 0 && cfg.max_file_size > 0) {
       sinks.push_back(std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
-          filename, config.max_file_size, config.max_files));
+          filename, cfg.max_file_size, cfg.max_files));
     } else {
       sinks.push_back(
           std::make_shared<spdlog::sinks::basic_file_sink_mt>(filename));
     }
   }
 
-  if (!config.pattern.empty()) {
-    for (const auto& sink : sinks) sink->set_pattern(config.pattern);
+  if (!cfg.pattern.empty()) {
+    for (const auto& sink : sinks) sink->set_pattern(cfg.pattern);
   }
 
   auto logger = std::make_shared<spdlog::logger>("mgkl_logkit", sinks.begin(),
                                                  sinks.end());
   logger->set_level(spdlog::level::trace);
-  return detail::LoggerAccess::Make(
-      config.level, std::make_shared<SpdlogBackend>(std::move(logger)));
+  return std::make_unique<SpdlogBackend>(std::move(logger));
 }
 
 }  // namespace
 
-std::optional<Logger> LoggerFactory<SpdlogConfig>::Create(
-    const SpdlogConfig& config) noexcept {
+bool LoggerInit<SpdlogConfig>::Run(const SpdlogConfig& cfg) noexcept {
 #if defined(__cpp_exceptions) || defined(__EXCEPTIONS) || defined(_CPPUNWIND)
   try {
-    return CreateSpdlogLogger(config);
+    return detail::InstallLogger(cfg.level, CreateSpdlogBackend(cfg));
   } catch (...) {
-    return std::nullopt;
+    return false;
   }
 #else
-  return CreateSpdlogLogger(config);
+  return detail::InstallLogger(cfg.level, CreateSpdlogBackend(cfg));
 #endif
 }
-
 }  // namespace mgkl::logkit

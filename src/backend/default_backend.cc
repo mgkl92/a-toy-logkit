@@ -48,14 +48,15 @@ const char* LevelColor(Level level) {
   return "";
 }
 
-std::string FormatLine(const LogRecord& record, bool color) {
+std::string FormatLine(Level level, const char* file, std::uint32_t line_number,
+                       const std::string& message, bool color) {
+  const auto timestamp = std::chrono::system_clock::now();
   const auto seconds =
-      std::chrono::time_point_cast<std::chrono::seconds>(record.timestamp);
-  const auto millis = std::chrono::duration_cast<std::chrono::milliseconds>(
-                          record.timestamp - seconds)
-                          .count();
-  const std::time_t time =
-      std::chrono::system_clock::to_time_t(record.timestamp);
+      std::chrono::time_point_cast<std::chrono::seconds>(timestamp);
+  const auto millis =
+      std::chrono::duration_cast<std::chrono::milliseconds>(timestamp - seconds)
+          .count();
+  const std::time_t time = std::chrono::system_clock::to_time_t(timestamp);
   std::tm local_tm{};
 #if defined(_WIN32)
   localtime_s(&local_tm, &time);
@@ -66,16 +67,16 @@ std::string FormatLine(const LogRecord& record, bool color) {
   std::strftime(time_buf, sizeof(time_buf), "%Y-%m-%d %H:%M:%S", &local_tm);
 
   const std::string_view time_text(time_buf);
-  const std::string_view level_text = LevelToStr(record.level);
-  const char* file = BaseName(record.location.file);
+  const std::string_view level_text = LevelToStr(level);
+  const char* base_file = BaseName(file);
 
   if (!color) {
     return std::format("{}.{:03d} [{}] [{}:{}] {}", time_text, millis,
-                       level_text, file, record.location.line, record.message);
+                       level_text, base_file, line_number, message);
   }
   return std::format("{}.{:03d} [{}{}\x1b[0m] [{}:{}] {}", time_text, millis,
-                     LevelColor(record.level), level_text, file,
-                     record.location.line, record.message);
+                     LevelColor(level), level_text, base_file, line_number,
+                     message);
 }
 
 class StreamBackend final : public LoggerBackend {
@@ -83,13 +84,14 @@ class StreamBackend final : public LoggerBackend {
   explicit StreamBackend(FILE* stream, bool color = false)
       : stream_(stream), color_(color) {}
 
-  void Write(const LogRecord& record) override {
+  void Write(Level level, const char* file, std::uint32_t line_number,
+             const char*, const std::string& message) override {
     if (stream_ == nullptr) return;
-    std::string line = FormatLine(record, color_);
+    std::string line = FormatLine(level, file, line_number, message, color_);
     line.push_back('\n');
     std::lock_guard<std::mutex> lock(mutex_);
     std::fwrite(line.data(), 1, line.size(), stream_);
-    if (record.level >= Level::kWarn) std::fflush(stream_);
+    if (level >= Level::kWarn) std::fflush(stream_);
   }
 
   void Flush() override {
@@ -107,8 +109,9 @@ class FileBackend final : public LoggerBackend {
  public:
   explicit FileBackend(std::filesystem::path path) : path_(std::move(path)) {}
 
-  void Write(const LogRecord& record) override {
-    std::string line = FormatLine(record, false);
+  void Write(Level level, const char* file, std::uint32_t line_number,
+             const char*, const std::string& message) override {
+    std::string line = FormatLine(level, file, line_number, message, false);
     line.push_back('\n');
     std::lock_guard<std::mutex> lock(mutex_);
     OpenLocked();
@@ -117,7 +120,7 @@ class FileBackend final : public LoggerBackend {
       return;
     }
     file_.write(line.data(), static_cast<std::streamsize>(line.size()));
-    if (record.level >= Level::kWarn) file_.flush();
+    if (level >= Level::kWarn) file_.flush();
   }
 
   void Flush() override {
@@ -140,12 +143,15 @@ class FileBackend final : public LoggerBackend {
 class CompositeBackend final : public LoggerBackend {
  public:
   explicit CompositeBackend(
-      std::vector<std::shared_ptr<LoggerBackend>> backends)
+      std::vector<std::unique_ptr<LoggerBackend>> backends)
       : backends_(std::move(backends)) {}
 
-  void Write(const LogRecord& record) override {
+  void Write(Level level, const char* file, std::uint32_t line_number,
+             const char* function_name, const std::string& message) override {
     for (const auto& backend : backends_) {
-      if (backend) backend->Write(record);
+      if (backend) {
+        backend->Write(level, file, line_number, function_name, message);
+      }
     }
   }
 
@@ -156,37 +162,36 @@ class CompositeBackend final : public LoggerBackend {
   }
 
  private:
-  std::vector<std::shared_ptr<LoggerBackend>> backends_;
+  std::vector<std::unique_ptr<LoggerBackend>> backends_;
 };
 
 }  // namespace
 
-std::optional<Logger> LoggerFactory<DefaultConfig>::Create(
-    const DefaultConfig& config) noexcept {
+bool LoggerInit<DefaultConfig>::Run(const DefaultConfig& cfg) noexcept {
 #if defined(__cpp_exceptions) || defined(__EXCEPTIONS) || defined(_CPPUNWIND)
   try {
 #endif
-    std::vector<std::shared_ptr<LoggerBackend>> backends;
-    if (config.console) {
-      backends.push_back(std::make_shared<StreamBackend>(stderr, config.color));
+    std::vector<std::unique_ptr<LoggerBackend>> backends;
+    if (cfg.console) {
+      backends.push_back(std::make_unique<StreamBackend>(stderr, cfg.color));
     }
-    if (config.file.has_value()) {
-      backends.push_back(std::make_shared<FileBackend>(*config.file));
+    if (cfg.file.has_value()) {
+      backends.push_back(std::make_unique<FileBackend>(*cfg.file));
     }
 
     if (backends.empty()) {
-      return std::nullopt;
+      return false;
     }
-    std::shared_ptr<LoggerBackend> backend;
+    std::unique_ptr<LoggerBackend> backend;
     if (backends.size() == 1) {
-      backend = backends.front();
+      backend = std::move(backends.front());
     } else {
-      backend = std::make_shared<CompositeBackend>(std::move(backends));
+      backend = std::make_unique<CompositeBackend>(std::move(backends));
     }
-    return detail::LoggerAccess::Make(config.level, std::move(backend));
+    return detail::InstallLogger(cfg.level, std::move(backend));
 #if defined(__cpp_exceptions) || defined(__EXCEPTIONS) || defined(_CPPUNWIND)
   } catch (...) {
-    return std::nullopt;
+    return false;
   }
 #endif
 }

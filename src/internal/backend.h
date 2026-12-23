@@ -1,43 +1,27 @@
 #ifndef MGKL_LOGKIT_INTERNAL_BACKEND_H_
 #define MGKL_LOGKIT_INTERNAL_BACKEND_H_
 
-#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <string>
-#include <thread>
 
-#include "mgkl/logkit/logger.h"
+#include "mgkl/logkit/logkit.h"
 
 namespace mgkl::logkit {
-
-struct SourceLocation {
-  const char* file = "";
-  std::uint32_t line = 0;
-  const char* function = "";
-};
-
-struct LogRecord {
-  Level level = Level::kInfo;
-  std::chrono::system_clock::time_point timestamp;
-  SourceLocation location;
-  std::thread::id thread_id;
-  std::string message;
-};
 
 class LoggerBackend {
  public:
   virtual ~LoggerBackend() = default;
 
-  virtual void Write(const LogRecord& record) = 0;
+  virtual void Write(Level level, const char* file, std::uint32_t line_number,
+                     const char* function_name, const std::string& message) = 0;
   virtual void Flush() = 0;
 };
 
 namespace detail {
 
-struct LoggerAccess {
-  static Logger Make(Level level, std::shared_ptr<LoggerBackend> backend);
-};
+bool InstallLogger(Level level,
+                   std::unique_ptr<LoggerBackend> backend) noexcept;
 
 }  // namespace detail
 

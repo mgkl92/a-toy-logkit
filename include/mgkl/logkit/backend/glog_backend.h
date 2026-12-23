@@ -5,8 +5,7 @@
 #include <optional>
 #include <string>
 
-#include "mgkl/logkit/logger.h"
-#include "mgkl/logkit/logger_factory.h"
+#include "mgkl/logkit/logkit.h"
 
 namespace mgkl::logkit {
 
@@ -19,8 +18,8 @@ struct GlogConfig {
 };
 
 template <>
-struct LoggerFactory<GlogConfig> {
-  static std::optional<Logger> Create(const GlogConfig& config) noexcept;
+struct LoggerInit<GlogConfig> {
+  static bool Run(const GlogConfig& cfg) noexcept;
 };
 
 }  // namespace mgkl::logkit

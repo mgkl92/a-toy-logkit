@@ -4,7 +4,6 @@
 
 #include <memory>
 #include <mutex>
-#include <optional>
 #include <string>
 #include <utility>
 
@@ -31,13 +30,13 @@ int ToGlogSeverity(Level level) {
 
 class GlogBackend final : public LoggerBackend {
  public:
-  void Write(const LogRecord& record) override {
-    if (record.level == Level::kOff) return;
-    google::LogMessage(record.location.file,
-                       static_cast<int>(record.location.line),
-                       ToGlogSeverity(record.level))
+  void Write(Level level, const char* file, std::uint32_t line_number,
+             const char*, const std::string& message) override {
+    if (level == Level::kOff) return;
+    google::LogMessage(file, static_cast<int>(line_number),
+                       ToGlogSeverity(level))
             .stream()
-        << record.message;
+        << message;
   }
 
   void Flush() override { google::FlushLogFiles(google::GLOG_INFO); }
@@ -53,22 +52,22 @@ std::mutex& GlogMutex() {
   return mutex;
 }
 
-std::optional<Logger> CreateGlogLogger(const GlogConfig& config) {
-  if (!config.console && !config.file.has_value()) {
-    return std::nullopt;
+std::unique_ptr<LoggerBackend> CreateGlogBackend(const GlogConfig& cfg) {
+  if (!cfg.console && !cfg.file.has_value()) {
+    return nullptr;
   }
 
   InitGlogOnce();
   std::lock_guard<std::mutex> lock(GlogMutex());
 
-  std::string log_dir = config.log_dir;
-  if (log_dir.empty() && config.file.has_value()) {
-    log_dir = config.file->parent_path().string();
+  std::string log_dir = cfg.log_dir;
+  if (log_dir.empty() && cfg.file.has_value()) {
+    log_dir = cfg.file->parent_path().string();
   }
   if (!log_dir.empty()) FLAGS_log_dir = log_dir;
 
-  if (config.console) {
-    if (config.file.has_value()) {
+  if (cfg.console) {
+    if (cfg.file.has_value()) {
       FLAGS_logtostderr = false;
       FLAGS_alsologtostderr = true;
     } else {
@@ -79,25 +78,23 @@ std::optional<Logger> CreateGlogLogger(const GlogConfig& config) {
     FLAGS_logtostderr = false;
     FLAGS_alsologtostderr = false;
   }
-  FLAGS_colorlogtostderr = config.color;
+  FLAGS_colorlogtostderr = cfg.color;
   FLAGS_minloglevel = 0;
 
-  return detail::LoggerAccess::Make(config.level,
-                                    std::make_shared<GlogBackend>());
+  return std::make_unique<GlogBackend>();
 }
 
 }  // namespace
 
-std::optional<Logger> LoggerFactory<GlogConfig>::Create(
-    const GlogConfig& config) noexcept {
+bool LoggerInit<GlogConfig>::Run(const GlogConfig& cfg) noexcept {
 #if defined(__cpp_exceptions) || defined(__EXCEPTIONS) || defined(_CPPUNWIND)
   try {
-    return CreateGlogLogger(config);
+    return detail::InstallLogger(cfg.level, CreateGlogBackend(cfg));
   } catch (...) {
-    return std::nullopt;
+    return false;
   }
 #else
-  return CreateGlogLogger(config);
+  return detail::InstallLogger(cfg.level, CreateGlogBackend(cfg));
 #endif
 }
 

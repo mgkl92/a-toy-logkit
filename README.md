@@ -1,55 +1,59 @@
 # mgkl-logkit
 
-A small C++20 logging facade: business code uses `Logger` and `LOG_*` macros,
-while backend factories create ready-to-use logger instances from pure-data
-configs. The backend is selected at CMake configure time, so only that backend
-is compiled and linked.
+A small C++20 module-level logging facade. Business code only includes
+`logkit.h` and writes logs through `LOG_*` macros. The composition root
+includes one backend header and calls `Logger::Init(cfg)`. The backend is
+selected at CMake configure time, so only that backend is compiled and linked.
 
 ## Public API
 
-- `logger.h`: `Level`, `LevelToStr`, `Logger`
-- `logger_factory.h`: `LoggerFactory<Config>` customization point
-- `logger_macros.h`: `LOG_AT` and
-  `LOG_TRACE`/`LOG_DEBUG`/`LOG_INFO`/`LOG_WARN`/`LOG_ERROR`/`LOG_CRITICAL`
-- `logkit.h`: umbrella header for the core API
-- `Logger`: `ShouldLog`, `Log`, per-level methods, `SetLevel`, `GetLevel`,
-  `Flush`, `Close`, `operator bool`
+`logkit.h` provides:
 
-`Logger` has no `Init`. Instances come from a backend factory and are already
-usable when returned. If an optional is empty, creation failed.
+- `Level`, `LevelToStr`
+- `Logger` static methods:
+  `Init`, `Shutdown`, `IsEnabled`, `ShouldLog`, `SetLevel`, `GetLevel`,
+  `Flush`, `Log`
+- `LOG_TRACE`/`LOG_DEBUG`/`LOG_INFO`/`LOG_WARN`/`LOG_ERROR`/`LOG_CRITICAL`
+  macros
+
+`Logger` is a module-level singleton API and cannot be constructed or copied;
+there is no public logger handle, registry, or factory object. `MGKL_LOG_IMPL`
+checks `Logger::IsEnabled()` and `Logger::ShouldLog()` before evaluating log
+arguments.
 
 ## Usage
-
-`default` backend:
 
 ```cpp
 #include "mgkl/logkit/backend/default_backend.h"
 #include "mgkl/logkit/logkit.h"
 
 int main() {
-  mgkl::logkit::DefaultConfig config;
-  config.level = mgkl::logkit::Level::kDebug;
-  config.file = "app.log";  // optional; stderr only when omitted
+  mgkl::logkit::DefaultConfig cfg;
+  cfg.level = mgkl::logkit::Level::kDebug;
+  cfg.file = "app.log";  // optional; stderr only when omitted
 
-  auto logger =
-      mgkl::logkit::LoggerFactory<mgkl::logkit::DefaultConfig>::Create(config);
-  if (!logger) return 1;
+  if (!mgkl::logkit::Logger::Init(cfg)) return 1;
 
-  LOG_INFO(*logger, "server started on port {}", 8080);
-  LOG_DEBUG(*logger, "connected: {}", "127.0.0.1");
+  LOG_INFO("server started on port {}", 8080);
+  LOG_DEBUG("connected: {}", "127.0.0.1");
 
-  logger->Flush();
-  logger->Close();
+  mgkl::logkit::Logger::Flush();
+  mgkl::logkit::Logger::Shutdown();
   return 0;
 }
 ```
 
-`Logger` is a copyable shared handle. Copies refer to the same channel, so
-`SetLevel` and `Close` affect all copies. `Close()` is the explicit counterpart
-of `Create`: it is idempotent, flushes the backend, detaches it, and turns all
-copies into disabled no-ops. If `Close()` is not called, dropping the last
-handle still destroys the backend (for example, closing a file); explicit
-`Close()` makes flush/cleanup order deterministic.
+Lifecycle:
+
+- Logging before `Logger::Init()` or after `Logger::Shutdown()` is a no-op.
+- `Logger::Init(cfg)` prepares and installs the active backend. On failure it
+  returns `false` and leaves the current logger unchanged.
+- `Logger::Shutdown()` flushes and destroys the active logger; it is idempotent
+  and can be followed by another `Logger::Init()`.
+- `Logger::Init()`/`Shutdown()` are lifecycle operations for the module
+  boundary. Do not call them concurrently with logging threads; the backend
+  handles concurrent `Write`/`Flush` calls while the logger is active.
+- `Logger::IsEnabled()` reports whether a backend is active.
 
 ## Backends
 
@@ -62,42 +66,38 @@ cmake -S . -B build-spdlog -DMGKL_LOGKIT_BACKEND=spdlog
 cmake -S . -B build-glog -DMGKL_LOGKIT_BACKEND=glog
 ```
 
-Each backend provides a pure-data config type and a
-`LoggerFactory<Config>` specialization. The factory owns all initialization
-details (sinks, files, third-party setup) and returns
-`std::optional<Logger>`.
+Each backend header provides a pure-data config type and a
+`LoggerInit<LoggerConfig>` specialization used by `Logger::Init(cfg)`:
 
 ```cpp
 #include "mgkl/logkit/backend/spdlog_backend.h"
 #include "mgkl/logkit/logkit.h"
 
-mgkl::logkit::SpdlogConfig config;
-config.level = mgkl::logkit::Level::kDebug;
-config.pattern = "[%l] %v";
-config.file = "app.log";
-config.max_files = 3;
-config.max_file_size = 10 * 1024 * 1024;
+mgkl::logkit::SpdlogConfig cfg;
+cfg.level = mgkl::logkit::Level::kDebug;
+cfg.pattern = "[%l] %v";
+cfg.file = "app.log";
+cfg.max_files = 3;
+cfg.max_file_size = 10 * 1024 * 1024;
 
-auto logger =
-    mgkl::logkit::LoggerFactory<mgkl::logkit::SpdlogConfig>::Create(config);
-if (logger) {
-  LOG_INFO(*logger, "spdlog backend ready");
-  logger->Close();
+if (mgkl::logkit::Logger::Init(cfg)) {
+  LOG_INFO("spdlog backend ready");
+  mgkl::logkit::Logger::Shutdown();
 }
 ```
 
-Available backend headers:
+Available backends:
 
 - `backend/default_backend.h`: `DefaultConfig` with `level`, `console`,
   `color`, `file`
-- `backend/spdlog_backend.h`: `SpdlogConfig` with `level`, `console`,
-  `color`, `file`, `pattern`, `max_files`, `max_file_size`
+- `backend/spdlog_backend.h`: `SpdlogConfig` with `level`, `console`, `color`,
+  `file`, `pattern`, `max_files`, `max_file_size`
 - `backend/glog_backend.h`: `GlogConfig` with `level`, `console`, `color`,
   `file`, `log_dir`
 
-Backends isolate third-party headers and initialization in their `.cc` files.
-Formatting is backend-owned: the default backend uses a fixed format, spdlog
-uses its formatter/pattern, and glog uses its native format.
+Backend implementation isolates third-party headers and initialization in its
+`.cc` file. Formatting is backend-owned: the default backend uses a fixed
+format, spdlog uses its formatter/pattern, and glog uses its native format.
 
 ## CMake
 
@@ -109,19 +109,16 @@ uses its formatter/pattern, and glog uses its native format.
 ## Layout
 
 ```
-include/mgkl/logkit/logger_factory.h          LoggerFactory<Config>
-include/mgkl/logkit/logger.h                  Level, LevelToStr, Logger
-include/mgkl/logkit/logger_macros.h           LOG_AT and LOG_<LEVEL>
-include/mgkl/logkit/logkit.h                  core umbrella header
-include/mgkl/logkit/backend/default_backend.h DefaultConfig and factory
-include/mgkl/logkit/backend/spdlog_backend.h  SpdlogConfig and factory
-include/mgkl/logkit/backend/glog_backend.h    GlogConfig and factory
-src/internal/backend.h                        internal LoggerBackend SPI
-src/logger.cc                                 Logger implementation
+include/mgkl/logkit/logkit.h                  public Logger static API and LOG_* macros
+include/mgkl/logkit/backend/default_backend.h DefaultConfig and LoggerInit
+include/mgkl/logkit/backend/spdlog_backend.h  SpdlogConfig and LoggerInit
+include/mgkl/logkit/backend/glog_backend.h    GlogConfig and LoggerInit
+src/internal/backend.h                        internal backend contract
+src/logger.cc                                 module state and public static methods
 src/backend/default_backend.cc                built-in stderr/file backends
 src/backend/spdlog_backend.cc                 spdlog backend
 src/backend/glog_backend.cc                   glog backend
-tests/logger_test.cc                          core tests
+tests/logger_test.cc                          core module API tests
 tests/default_backend_test.cc                 default backend test
 examples/basic.cc                             default backend example
 ```
@@ -136,9 +133,10 @@ ctest --test-dir build --output-on-failure
 
 ## Limitations
 
+- One module-level logger per linked library; no public handles or multiple
+  named loggers.
 - No asynchronous queue, background worker, file rotation in the default
   backend, filters, fanout, callbacks, or hierarchical logger names.
-- No runtime backend registry, named logger table, or global default logger.
 - One backend is compiled per build; backend choice is the CMake option
   `MGKL_LOGKIT_BACKEND`.
 - No core formatter abstraction; formatting is owned by each backend.
